@@ -12,7 +12,7 @@ Status values: `todo`, `review (PR #n)`, `done (PR #n)`, `blocked: <reason>`. Si
 - Acceptance: table-driven tests with 40+ cases, including `0.x` caret semantics.
 
 ### BF-002 Detect version bumps in `package.json` diffs
-- Status: todo
+- Status: done (PR #2)
 - Size: S
 - Depends on: BF-001
 - Goal: `src/bump/npm.ts` compares old and new `package.json` objects and returns `{name, from, to, kind, section}` for dependencies, devDependencies, peerDependencies and optionalDependencies.

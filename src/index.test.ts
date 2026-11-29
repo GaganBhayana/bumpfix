@@ -5,3 +5,9 @@ import { VERSION } from './index.ts';
 test('exports a semver version string', () => {
   assert.match(VERSION, /^\d+\.\d+\.\d+$/);
 });
+
+test('exports the package.json bump diff', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.diffPackageJson, 'function');
+  assert.deepEqual(bumpfix.DEPENDENCY_SECTIONS, ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']);
+});
