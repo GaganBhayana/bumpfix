@@ -22,7 +22,8 @@ export type DependencySection = (typeof DEPENDENCY_SECTIONS)[number];
  * - `downgrade`: it moved down;
  * - `range`: the spec changed but its lowest version did not (`^1.2.3` → `~1.2.3`), or a spec
  *   allows any version (`*`), so there is no version to compare;
- * - `unknown`: a spec is not a semver range (a tag, URL, `git+…`, `workspace:`, `file:`).
+ * - `unknown`: a spec is not a semver range (a tag, URL, `git+…`, `workspace:`, `file:`), or uses
+ *   a range form the parser does not support yet (hyphen ranges such as `1.2.3 - 2.0.0`).
  */
 export type ChangeKind = Exclude<BumpKind, 'none'> | 'added' | 'removed' | 'downgrade' | 'range' | 'unknown';
 
@@ -84,9 +85,10 @@ export function diffPackageJsonText(before: string | undefined, after: string | 
 }
 
 /**
- * The lowest version a spec allows, or `undefined` when it is not a semver range or
- * allows any version. For a `>` comparator the bound itself is returned, which is close
- * enough to classify a bump.
+ * The lowest version a spec allows, or `undefined` when it is not a semver range,
+ * has no lower bound (`<2.0.0`) or allows any version (`*`). A range that starts at
+ * 0.0.0 but has an upper bound (`^0.0.0`, `0.0.x`) returns 0.0.0. For a `>` comparator
+ * the bound itself is returned, which is close enough to classify a bump.
  */
 export function lowestVersion(spec: string): SemVer | undefined {
   const range = specRange(spec);
@@ -94,11 +96,16 @@ export function lowestVersion(spec: string): SemVer | undefined {
   let lowest: SemVer | undefined;
   for (const set of range.sets) {
     let floor: SemVer | undefined;
+    let bounded = false;
     for (const { operator, version } of set) {
-      if (operator === '<' || operator === '<=') continue;
+      if (operator === '<' || operator === '<=') {
+        bounded = true;
+        continue;
+      }
       if (floor === undefined || compareVersions(version, floor) > 0) floor = version;
     }
-    if (floor === undefined || isZero(floor)) return undefined;
+    // `*`, `x` and `""` parse to a bare `>=0.0.0`: any version, so nothing to compare.
+    if (floor === undefined || (isZero(floor) && !bounded)) return undefined;
     if (lowest === undefined || compareVersions(floor, lowest) < 0) lowest = floor;
   }
   return lowest;
@@ -129,7 +136,7 @@ function parseManifestText(text: string | undefined, label: string): ParseResult
   if (text === undefined) return { ok: true, value: undefined };
   if (text.length > MAX_MANIFEST_LENGTH) return fail(`${label} package.json is longer than ${MAX_MANIFEST_LENGTH} characters`);
   try {
-    return { ok: true, value: JSON.parse(text.replace(/^﻿/, '')) as unknown };
+    return { ok: true, value: JSON.parse(text.replace(/^\uFEFF/, '')) as unknown };
   } catch {
     // The parser's message can quote the file, which is untrusted.
     return fail(`${label} package.json is not valid JSON`);
@@ -150,9 +157,7 @@ function describeChange(
 }
 
 function classifySpecs(from: string, to: string): ChangeKind {
-  const fromTarget = aliasTarget(from);
-  const toTarget = aliasTarget(to);
-  if (fromTarget !== toTarget) return 'unknown';
+  if (splitAlias(from).target !== splitAlias(to).target) return 'unknown';
   if (specRange(from) === undefined || specRange(to) === undefined) return 'unknown';
   const low = lowestVersion(from);
   const high = lowestVersion(to);
@@ -174,22 +179,22 @@ function withVersions(change: DependencyChange): DependencyChange {
 
 /** The semver range of a spec, looking inside `npm:other@range` aliases; `undefined` when there is none. */
 function specRange(spec: string): Range | undefined {
-  let text = spec.trim();
-  if (text.startsWith('npm:')) {
-    const at = text.indexOf('@', text.startsWith('npm:@') ? 5 : 4);
-    if (at === -1) return undefined;
-    text = text.slice(at + 1);
-  }
+  const { range: text } = splitAlias(spec);
+  if (text === undefined) return undefined;
   const range = parseRange(text);
   return range.ok ? range.value : undefined;
 }
 
-/** The aliased package name for `npm:other@range`, or `''` for a plain spec. */
-function aliasTarget(spec: string): string {
+/**
+ * Splits `npm:other@range` (or `npm:@scope/other@range`) into the aliased package and
+ * its range. A plain spec has target `''` and is its own range; an alias without a
+ * range (`npm:other`) has no range.
+ */
+function splitAlias(spec: string): { readonly target: string; readonly range: string | undefined } {
   const trimmed = spec.trim();
-  if (!trimmed.startsWith('npm:')) return '';
+  if (!trimmed.startsWith('npm:')) return { target: '', range: trimmed };
   const at = trimmed.indexOf('@', trimmed.startsWith('npm:@') ? 5 : 4);
-  return at === -1 ? trimmed.slice(4) : trimmed.slice(4, at);
+  return at === -1 ? { target: trimmed.slice(4), range: undefined } : { target: trimmed.slice(4, at), range: trimmed.slice(at + 1) };
 }
 
 function isZero(v: SemVer): boolean {

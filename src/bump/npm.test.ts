@@ -34,6 +34,10 @@ test('classifies each kind of spec change', () => {
     ['>=1.2.0 <2.0.0', '>=1.4.0 <2.0.0', 'minor'],
     ['^0.3.1', '^0.4.0', 'minor'],
     ['^2.0.0', '^1.9.0', 'downgrade'],
+    ['^1.0.0', '^1.0.0-rc.1', 'downgrade'],
+    ['^0.0.0', '^0.0.1', 'patch'],
+    ['0.0.x', '0.1.x', 'minor'],
+    ['^1.2.3', '^1.2.3 || 0.0.x', 'downgrade'],
     ['^1.2.3', '~1.2.3', 'range'],
     ['1.2.3', '^1.2.3', 'range'],
     ['^1.2.3', '^1.2.3 || ^2.0.0', 'range'],
@@ -43,6 +47,7 @@ test('classifies each kind of spec change', () => {
     ['^1.0.0', 'github:acme/widget#v2', 'unknown'],
     ['workspace:^1.0.0', 'workspace:^1.1.0', 'unknown'],
     ['file:../lib', '^1.0.0', 'unknown'],
+    ['1.2.3 - 2.0.0', '1.3.0 - 2.0.0', 'unknown'], // hyphen ranges are not parsed yet
   ];
   for (const [from, to, kind] of cases) {
     const [change] = diff(deps({ pkg: from }), deps({ pkg: to }));
@@ -144,7 +149,7 @@ test('rejects manifests and sections that are not objects, and non-string specs'
 });
 
 test('diffPackageJsonText parses text, strips a BOM and hides parser details', () => {
-  const result = diffPackageJsonText('﻿{"dependencies":{"a":"1.0.0"}}', '{"dependencies":{"a":"1.1.0"}}');
+  const result = diffPackageJsonText('\uFEFF{"dependencies":{"a":"1.0.0"}}', '{"dependencies":{"a":"1.1.0"}}');
   assert.ok(result.ok);
   assert.equal(result.value[0]?.kind, 'minor');
   const bad = diffPackageJsonText('{"dependencies": {"a": "1.0.0", SECRET', '{}');
@@ -169,6 +174,10 @@ test('lowestVersion finds the floor of a range', () => {
     ['=3.0.0-rc.1', '3.0.0-rc.1'],
     ['*', undefined],
     ['<2.0.0', undefined],
+    ['^0.0.0', '0.0.0'],
+    ['0.0.x', '0.0.0'],
+    ['>=0.0.0', undefined],
+    ['', undefined],
     ['latest', undefined],
     ['npm:other@^4.1.0', '4.1.0'],
   ];
