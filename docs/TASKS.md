@@ -19,7 +19,7 @@ Status values: `todo`, `review (PR #n)`, `done (PR #n)`, `blocked: <reason>`. Si
 - Acceptance: tests for added, removed and changed packages and range-only changes.
 
 ### BF-003 Detect bumps in Python manifests
-- Status: todo
+- Status: done (PR #3)
 - Size: M
 - Depends on: BF-001
 - Goal: `src/bump/python.ts` parses `requirements*.txt` lines (`==`, `>=`, `~=`, extras, markers, comments) and the `[project.dependencies]` array of `pyproject.toml` (minimal TOML subset) and diffs them.

@@ -2,4 +2,6 @@
 export const VERSION = '0.0.0';
 
 export * from './version/semver.ts';
+export * from './version/pep440.ts';
 export * from './bump/npm.ts';
+export * from './bump/python.ts';
