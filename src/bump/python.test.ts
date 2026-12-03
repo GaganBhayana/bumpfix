@@ -57,6 +57,12 @@ test('parses requirement lines', () => {
     ['pkg @ file:///opt/pkg ; os_name == "posix"', ['pkg|@ file:///opt/pkg||os_name == "posix"']],
     ['-r base.txt\n-c constraints.txt\n-e .\n--index-url https://example.com/simple\nok==1', ['ok|==1||']],
     ['https://example.com/pkg.whl\n./local/dir\npkg-1.0-py3-none-any.whl', []],
+    ['pkg-1.0.tar.bz2\npkg-1.0.tar.xz\nsrc.tar\nPKG-1.0.TBZ', []],
+    ['pkg@https://example.com/pkg-1.0-py3-none-any.whl', ['pkg|@ https://example.com/pkg-1.0-py3-none-any.whl||']],
+    ['pkg[cli]@ https://example.com/pkg.tar.gz ; os_name == "nt"', ['pkg|@ https://example.com/pkg.tar.gz|cli|os_name == "nt"']],
+    ['requ\\\nests==1', ['requests|==1||']],
+    ['pkg >= 1.0 , != 1.3.* , < 2', ['pkg|>=1.0,!=1.3.*,<2||']],
+    ['pkg ( == 1.0+local )', ['pkg|==1.0+local||']],
     ['pkg==1.0\npkg==2.0', ['pkg|==1.0||']],
     ['pkg==1.0; python_version < "3.9"\npkg==2.0; python_version >= "3.9"', ['pkg|==1.0||python_version < "3.9"', 'pkg|==2.0||python_version >= "3.9"']],
   ];
@@ -80,6 +86,28 @@ test('reports skipped lines with their line numbers and reasons', () => {
   );
   const long = parsed(`pkg==1.0 ; extra == "${'x'.repeat(2000)}"`);
   assert.equal(long.skipped[0]?.text.length, 81, 'skipped text is cut');
+});
+
+test('skips specifiers that pip rejects', () => {
+  const invalid = [
+    'pkg = = 1',
+    'pkg==1 .0',
+    'pkg~=1',
+    'pkg~=1.0.*',
+    'pkg>=1.0+local',
+    'pkg==1.0+local.*',
+    'pkg==1.0rc1.*',
+    'pkg==latest',
+    'pkg>=1.0,',
+    'pkg===1.*',
+  ];
+  for (const line of invalid) {
+    const manifest = parsed(line);
+    assert.deepEqual(manifest.requirements, [], line);
+    assert.match(manifest.skipped[0]?.reason ?? '', /^invalid version specifier/, line);
+  }
+  assert.equal(parseRequirement('pkg~=1.4').ok, true, '~= with two segments is fine');
+  assert.equal(parseRequirement('pkg===weird-build').ok, true, '=== takes an arbitrary string');
 });
 
 test('continuation lines report the first line number', () => {

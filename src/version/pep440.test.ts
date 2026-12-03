@@ -20,6 +20,7 @@ test('parses PEP 440 versions and normalises their spellings', () => {
     ['1.0c3', { epoch: 0, release: [1, 0], pre: { label: 'rc', number: 3 } }],
     ['1.0.post1', { epoch: 0, release: [1, 0], post: 1 }],
     ['1.0-1', { epoch: 0, release: [1, 0], post: 1 }],
+    ['1.0.post-1', { epoch: 0, release: [1, 0], post: 1 }],
     ['1.0.rev', { epoch: 0, release: [1, 0], post: 0 }],
     ['1.0.dev3', { epoch: 0, release: [1, 0], dev: 3 }],
     ['2!1.0', { epoch: 2, release: [1, 0] }],
@@ -55,6 +56,7 @@ test('classifies a bump by the highest part that changed', () => {
     ['1.0', '1.0.post1', 'patch'],
     ['1.0rc1', '1.0', 'prerelease'],
     ['1.0.dev1', '1.0.dev2', 'prerelease'],
+    ['1.0.dev1', '1.0.post1', 'prerelease'],
     ['1.0', '1.0.0', 'none'],
     ['2.0', '1.0', 'major'],
   ];

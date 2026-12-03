@@ -115,22 +115,37 @@ function directReference(text: string): string | undefined {
   return url === '' || /\s/.test(url) ? undefined : `@ ${url}`;
 }
 
-/** Validates comma-separated clauses and returns them without whitespace or wrapping parentheses. */
+/** One clause as written: whitespace is allowed between the operator and the version only. */
+const WRITTEN_CLAUSE_RE = /^(===|~=|==|!=|<=|>=|<|>)\s*(\S+)$/;
+
+/**
+ * Validates comma-separated clauses and returns them without whitespace or wrapping
+ * parentheses. Versions must be PEP 440 (except after `===`), `~=` needs two release
+ * segments, a `.*` wildcard only follows the release segments of `==`/`!=`, and a local
+ * label (`+abc`) is only allowed with `==`/`!=`.
+ */
 function parseSpecifier(text: string): string | undefined {
-  let spec = text.replace(/\s+/g, '');
-  if (spec.startsWith('(') && spec.endsWith(')')) spec = spec.slice(1, -1);
+  let spec = text.trim();
+  if (spec.startsWith('(') && spec.endsWith(')')) spec = spec.slice(1, -1).trim();
   if (spec === '') return '';
-  for (const clause of spec.split(',')) {
-    const m = CLAUSE_RE.exec(clause);
-    if (!m) return undefined;
-    const [, operator, version = ''] = m;
-    const star = version.indexOf('*');
-    // `*` is only allowed as a trailing `.*` after `==` or `!=`.
-    if (star !== -1 && (star !== version.length - 1 || !version.endsWith('.*') || (operator !== '==' && operator !== '!='))) {
-      return undefined;
-    }
+  const clauses: string[] = [];
+  for (const written of spec.split(',')) {
+    const [, operator = '', version = ''] = WRITTEN_CLAUSE_RE.exec(written.trim()) ?? [];
+    if (!CLAUSE_RE.test(operator + version) || !validClauseVersion(operator, version)) return undefined;
+    clauses.push(operator + version);
   }
-  return spec;
+  return clauses.join(',');
+}
+
+function validClauseVersion(operator: string, version: string): boolean {
+  if (operator === '===') return !version.includes('*');
+  const wildcard = version.endsWith('.*');
+  const parsed = parsePep440(wildcard ? version.slice(0, -2) : version);
+  if (!parsed.ok) return false;
+  const { release, pre, post, dev, local } = parsed.value;
+  if (wildcard) return (operator === '==' || operator === '!=') && !pre && post === undefined && dev === undefined && !local;
+  if (local !== undefined && operator !== '==' && operator !== '!=') return false;
+  return operator !== '~=' || release.length >= 2;
 }
 
 interface Floor {
@@ -185,13 +200,22 @@ export function parseRequirementsTxt(text: string): ParseResult<PythonManifest> 
   return { ok: true, value: collector.manifest() };
 }
 
+/** A name, optional extras and `@`: a PEP 508 direct reference such as `pkg@https://…/pkg.whl`. */
+const NAMED_URL_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\s*(?:\[[^\]]*\])?\s*@/;
+/** Archive suffixes pip installs from a local path (its `ARCHIVE_EXTENSIONS`). */
+const ARCHIVE_RE = /\.(?:whl|zip|tar|tar\.gz|tgz|tar\.bz2|tbz|tar\.xz|txz|tlz|tar\.lz|tar\.lzma)$/i;
+
 /** True for a line that installs from a URL, a directory or an archive file instead of by name. */
 function isUrlOrPath(content: string): boolean {
+  if (NAMED_URL_RE.test(content)) return false;
   const first = content.split(/\s/, 1)[0] ?? '';
-  return /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|\.{0,2}\/)/.test(first) || /\.(?:whl|zip|tar\.gz|tgz)$/i.test(first);
+  return /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|\.{0,2}\/)/.test(first) || ARCHIVE_RE.test(first);
 }
 
-/** Joins `\` continuations after removing comments; yields trimmed text with its first line number. */
+/**
+ * Joins `\` continuations after removing comments, directly as pip does (`requ\` then
+ * `ests==1` is `requests==1`); yields trimmed text with its first line number.
+ */
 function* logicalLines(text: string): Generator<{ line: number; content: string }> {
   const parts: string[] = [];
   let start = 0;
@@ -206,7 +230,7 @@ function* logicalLines(text: string): Generator<{ line: number; content: string 
       continue;
     }
     parts.push(code);
-    yield { line: start, content: parts.join(' ').trim() };
+    yield { line: start, content: parts.join('').trim() };
     parts.length = 0;
   }
 }
