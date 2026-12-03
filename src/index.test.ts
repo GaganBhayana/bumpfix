@@ -11,3 +11,11 @@ test('exports the package.json bump diff', async () => {
   assert.equal(typeof bumpfix.diffPackageJson, 'function');
   assert.deepEqual(bumpfix.DEPENDENCY_SECTIONS, ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']);
 });
+
+test('exports the Python manifest bump diff', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.diffRequirementsTxt, 'function');
+  assert.equal(typeof bumpfix.diffPyprojectToml, 'function');
+  assert.equal(typeof bumpfix.parsePep440, 'function');
+  assert.equal(bumpfix.PYPROJECT_SECTION, 'project.dependencies');
+});
