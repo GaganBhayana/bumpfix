@@ -26,7 +26,7 @@ Status values: `todo`, `review (PR #n)`, `done (PR #n)`, `blocked: <reason>`. Si
 - Acceptance: table-driven tests incl. extras and environment markers.
 
 ### BF-004 Recognise upgrade PRs
-- Status: review (PR #4)
+- Status: done (PR #4)
 - Size: S
 - Depends on: BF-002
 - Goal: `src/bump/detect.ts` decides whether a PR is an upgrade PR from author login (renovate[bot], dependabot[bot]), title patterns ("Bump x from a to b", "Update dependency x to v2") and changed files (manifests and lockfiles only).
