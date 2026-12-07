@@ -65,6 +65,16 @@ test('a mixed PR that also changes source is not an upgrade, even from a bot', (
   assert.equal(result.isUpgrade, false);
 });
 
+test('a pnpm catalog bump that changes the workspace file and lockfile is an upgrade', () => {
+  const result = detect({
+    authorLogin: 'renovate[bot]',
+    title: 'Update dependency vitest to v3',
+    changedFiles: ['pnpm-workspace.yaml', 'pnpm-lock.yaml'],
+  });
+  assert.equal(result.manifestsOnly, true);
+  assert.equal(result.isUpgrade, true);
+});
+
 test('a PR with no changed files is not an upgrade', () => {
   const result = detect({ authorLogin: 'dependabot[bot]', title: 'Bump a from 1 to 2', changedFiles: [] });
   assert.equal(result.manifestsOnly, false);
@@ -101,6 +111,12 @@ test('parses Dependabot and Renovate title forms', () => {
     ['chore(deps): bump requests from 2.31.0 to 2.32.3', dep('requests', '2.31.0', '2.32.3')],
     ['build(deps-dev): bump vitest from 1.6.0 to 2.0.0 in /packages/ui', dep('vitest', '1.6.0', '2.0.0')],
     ['[Security] Bump jinja2 from 3.1.3 to 3.1.4', dep('jinja2', '3.1.3', '3.1.4')],
+    ['Bump braces from 3.0.2 to 3.0.3 in the npm_and_yarn group', dep('braces', '3.0.2', '3.0.3')],
+    ['Bump braces from 3.0.2 to 3.0.3 in the npm_and_yarn group across 1 directory', dep('braces', '3.0.2', '3.0.3')],
+    ['Bump undici from 6.19.2 to 6.21.1 in /web in the npm_and_yarn group across 2 directories', dep('undici', '6.19.2', '6.21.1')],
+    ['Update pytest requirement from <8,>=7 to >=7,<9', dep('pytest', '<8,>=7', '>=7,<9')],
+    ['build(deps): update requests requirement from ~=2.31 to ~=2.32 in /api', dep('requests', '~=2.31', '~=2.32')],
+    ['Update react requirement from ^17.0.0 to ^18.0.0 in the react group', dep('react', '^17.0.0', '^18.0.0')],
     ['Bump the npm_and_yarn group across 1 directory with 2 updates', dep('npm_and_yarn', null, null, true)],
     ['Bump the dev-dependencies group in /api with 3 updates', dep('dev-dependencies', null, null, true)],
     ['Bump eslint and @typescript-eslint/parser', dep(null, null, null, true)],
@@ -130,6 +146,9 @@ test('rejects titles that are not upgrade titles', () => {
     'Update dependency',
     'Revert "Bump lodash from 4.17.20 to 4.17.21"',
     'Bump lodash from 4.17.20 to 4.17.21 and also fix the login bug',
+    'Bump lodash from 4.17.20 to 4.17.21 in the npm_and_yarn group and fix CI',
+    'Update pytest requirement to >=8',
+    'Update the requirement from the old one to a new one',
     '',
   ]) {
     assert.equal(parseUpgradeTitle(title), null, title);
@@ -139,7 +158,7 @@ test('rejects titles that are not upgrade titles', () => {
 test('matches manifests and lockfiles by exact file name at any depth', () => {
   for (const path of [
     'package.json', 'packages/a/package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'apps/web/pnpm-lock.yaml',
-    'bun.lock', 'bun.lockb', 'pyproject.toml', 'poetry.lock', 'Pipfile', 'Pipfile.lock', 'uv.lock', 'pdm.lock',
+    'bun.lock', 'bun.lockb', 'pnpm-workspace.yaml', 'pyproject.toml', 'poetry.lock', 'Pipfile', 'Pipfile.lock', 'uv.lock', 'pdm.lock',
     'requirements.txt', 'requirements-dev.txt', 'requirements.in', 'svc/requirements_test.txt', 'requirements/base.txt', 'requirements/dev.in',
   ]) {
     assert.equal(isManifestPath(path), true, path);
@@ -181,6 +200,8 @@ test('stays fast on long adversarial titles', () => {
     `Update ${'x '.repeat(120)}`,
     `chore(${'('.repeat(40)}: ${'Bump the g group '.repeat(14)}`,
     `${' (major)'.repeat(30)} [security]`,
+    `Bump a from 1 to 2${' in /x'.repeat(40)}`,
+    `Update a requirement from 1 to 2${' in the g group'.repeat(15)}`,
   ];
   const start = performance.now();
   for (let i = 0; i < 200; i++) for (const title of titles) parseUpgradeTitle(title.slice(0, 256));

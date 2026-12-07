@@ -14,15 +14,18 @@ export type UpgradeBot = 'dependabot' | 'renovate';
 
 /** What an upgrade title says moved. Fields are copied from the title as written. */
 export interface TitleBump {
-  /** Whose title format matched; Dependabot titles start with "Bump", Renovate ones with "Update". */
+  /**
+   * Whose title format matched: Dependabot titles start with "Bump" or read
+   * "Update x requirement from a to b"; Renovate ones start with "Update", "Pin" or "Lock file".
+   */
   readonly style: UpgradeBot;
   /** Package or group named by the title; `null` for titles such as "Lock file maintenance". */
   readonly name: string | null;
   /** True for a group or monorepo update ("Bump the dev group …", "Update react monorepo to v19"). */
   readonly group: boolean;
-  /** Version before, when the title gives one (Dependabot only). */
+  /** Version or range before, when the title gives one (Dependabot only). */
   readonly from: string | null;
-  /** Version after, when the title gives one ("v2", "^2", "2.1.0"). */
+  /** Version or range after, when the title gives one ("v2", "^2", "2.1.0", ">=7,<9"). */
   readonly to: string | null;
 }
 
@@ -53,7 +56,7 @@ const BOT_LOGINS: ReadonlyMap<string, UpgradeBot> = new Map([
 ]);
 
 const MANIFESTS = new Set([
-  'package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb',
+  'package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'bun.lock', 'bun.lockb',
   'pyproject.toml', 'poetry.lock', 'Pipfile', 'Pipfile.lock', 'uv.lock', 'pdm.lock',
 ]);
 const REQUIREMENTS = /^requirements[\w.-]*\.(?:txt|in)$/;
@@ -62,7 +65,11 @@ const REQUIREMENTS = /^requirements[\w.-]*\.(?:txt|in)$/;
 // matching stays linear in the title length.
 const PREFIX = /^(?:\[security\] )?(?:[a-z]+(?:\([^()\s]{1,40}\))?!?: )?/i;
 const SUFFIX = /(?: \((?:major|minor|patch)\))?(?: \[security\])?$/i;
-const DEPENDABOT_ONE = /^bump (\S+) from (\S+) to (\S+)(?: in \S+)?$/i;
+// Dependabot ends a title with the directory and, for a group that moved one dependency,
+// the group: "… in /web in the npm_and_yarn group across 1 directory".
+const IN_DIR_GROUP = String.raw`(?: in \S+)?(?: in the \S+ group(?: across \d+ director(?:y|ies))?)?$`;
+const DEPENDABOT_ONE = new RegExp(String.raw`^bump (\S+) from (\S+) to (\S+)` + IN_DIR_GROUP, 'i');
+const DEPENDABOT_RANGE = new RegExp(String.raw`^update (\S+) requirement from (\S+) to (\S+)` + IN_DIR_GROUP, 'i');
 const DEPENDABOT_GROUP = /^bump the (\S+) group(?: .*)?$/i;
 const DEPENDABOT_MANY = /^bump (\S+)(?:, \S+)* and \S+(?: in \S+)?$/i;
 const RENOVATE_ONE = /^update (?:dependency |module )?(\S+)( monorepo| packages)?(?: action| docker tag| digest)? to (\S+)$/i;
@@ -94,6 +101,8 @@ export function parseUpgradeTitle(title: string): TitleBump | null {
   const core = title.trim().replace(PREFIX, '').replace(SUFFIX, '');
   let m = DEPENDABOT_ONE.exec(core);
   if (m) return { style: 'dependabot', name: m[1]!, group: false, from: m[2]!, to: m[3]! };
+  m = DEPENDABOT_RANGE.exec(core);
+  if (m) return { style: 'dependabot', name: m[1]!, group: false, from: m[2]!, to: m[3]! };
   m = DEPENDABOT_GROUP.exec(core);
   if (m) return { style: 'dependabot', name: m[1]!, group: true, from: null, to: null };
   m = DEPENDABOT_MANY.exec(core);
@@ -107,7 +116,8 @@ export function parseUpgradeTitle(title: string): TitleBump | null {
 /**
  * True for an npm, Yarn, pnpm, Bun or Python manifest or lockfile at any depth, matched
  * on the exact file name: `requirements*.txt` / `.in`, any `.txt` or `.in` directly in a
- * `requirements/` folder, and the names in the BumpFix plan.
+ * `requirements/` folder, `pnpm-workspace.yaml` (where pnpm catalogs pin versions), and
+ * the names in the BumpFix plan.
  */
 export function isManifestPath(path: string): boolean {
   const parts = path.split('/');
@@ -122,7 +132,7 @@ function checkFacts(pr: PrFacts): string | null {
   if (typeof pr !== 'object' || pr === null) return 'PR facts must be an object';
   const { authorLogin, title, changedFiles } = pr;
   if (typeof authorLogin !== 'string' || authorLogin.length > MAX_LOGIN_LENGTH || UNSAFE.test(authorLogin)) {
-    return 'authorLogin must be a login of at most 100 printable characters';
+    return `authorLogin must be a login of at most ${MAX_LOGIN_LENGTH} printable characters`;
   }
   if (typeof title !== 'string' || title.length > MAX_TITLE_LENGTH || UNSAFE.test(title)) {
     return `title must be one line of at most ${MAX_TITLE_LENGTH} printable characters`;
