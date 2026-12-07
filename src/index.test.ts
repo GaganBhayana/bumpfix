@@ -19,3 +19,10 @@ test('exports the Python manifest bump diff', async () => {
   assert.equal(typeof bumpfix.parsePep440, 'function');
   assert.equal(bumpfix.PYPROJECT_SECTION, 'project.dependencies');
 });
+
+test('exports upgrade PR detection', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.detectUpgradePr, 'function');
+  assert.equal(typeof bumpfix.parseUpgradeTitle, 'function');
+  assert.equal(typeof bumpfix.isManifestPath, 'function');
+});

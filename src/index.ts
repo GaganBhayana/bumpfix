@@ -5,3 +5,4 @@ export * from './version/semver.ts';
 export * from './version/pep440.ts';
 export * from './bump/npm.ts';
 export * from './bump/python.ts';
+export * from './bump/detect.ts';
