@@ -76,6 +76,39 @@ test('removes a pnpm workspace prefix from headers and chain lines', () => {
   ]);
 });
 
+test('removes concurrently, Yarn foreach and Lerna prefixes from headers and chain lines', () => {
+  const cases = ['[0] ', '[tsc] ', '[@acme/web]: ', '@acme/web: '];
+  for (const prefix of cases) {
+    const log = [
+      `${prefix}> tsc --noEmit`,
+      `${prefix}src/db.ts(4,3): error TS2322: Type 'null' is not assignable to type 'Pool'.`,
+      `${prefix}  Type 'null' is not assignable to type 'Pool'.`,
+      `${prefix}src/app.ts:9:1 - error TS2304: Cannot find name 'x'.`,
+    ].join('\n');
+    assert.deepEqual(
+      parse(log),
+      [
+        at('src/db.ts', 4, 3, 'TS2322', "Type 'null' is not assignable to type 'Pool'.\n  Type 'null' is not assignable to type 'Pool'."),
+        at('src/app.ts', 9, 1, 'TS2304', "Cannot find name 'x'."),
+      ],
+      prefix,
+    );
+  }
+});
+
+test('keeps chains apart when concurrently interleaves two tasks', () => {
+  const log = [
+    "[api] src/a.ts(1,1): error TS2322: Type 'A' is not assignable to type 'B'.",
+    "[web] src/b.tsx(2,2): error TS2741: Property 'alt' is missing.",
+    "[api]   Type 'A' is missing 'b'.",
+    "[web]   'alt' is declared here.",
+  ].join('\n');
+  assert.deepEqual(parse(log), [
+    at('src/a.ts', 1, 1, 'TS2322', "Type 'A' is not assignable to type 'B'.\n  Type 'A' is missing 'b'."),
+    at('src/b.tsx', 2, 2, 'TS2741', "Property 'alt' is missing.\n  'alt' is declared here."),
+  ]);
+});
+
 test('keeps paths with spaces, parentheses and Windows drive letters whole', () => {
   const log = [
     "src/my dir(1)/a.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.",

@@ -57,8 +57,11 @@ const CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 const PAREN_FORM = /^(\S.*?)\((\d{1,7}),(\d{1,7})\): (error|warning|message) TS(\d{1,6}): ?(.*)$/;
 const PRETTY_FORM = /^(\S.*?):(\d{1,7}):(\d{1,7}) - (error|warning|message) TS(\d{1,6}): ?(.*)$/;
 const GLOBAL_FORM = /^(error|warning|message) TS(\d{1,6}): ?(.*)$/;
-// A monorepo runner's line prefix: pnpm `packages/web typecheck: `, Turborepo `web:typecheck: `.
-const WORKSPACE_PREFIX = /^[^\s:]{1,200}(?: |:)[^\s:]{1,200}: /;
+// A runner's line prefix: pnpm `packages/web typecheck: `, Turborepo `web:typecheck: `, Lerna
+// `--stream` `@acme/web: `, concurrently `[0] ` or `[tsc] `, Yarn `workspaces foreach`
+// `[@acme/web]: `. Names hold no parentheses or brackets, so a `file(1,2): ` location is never
+// taken for a prefix.
+const WORKSPACE_PREFIX = /^(?:\[[^\]\s]{1,200}\]:? |[^\s:()[\]]{1,200}(?:[ :][^\s:()[\]]{1,200})?: )/;
 // tsc indents each message-chain level by two spaces; pnpm's " ELIFECYCLE" badge has one.
 const CHAIN_LINE = /^(?:  |\t)\s*\S/;
 
@@ -67,8 +70,8 @@ const CHAIN_LINE = /^(?:  |\t)\s*\S/;
  * (`--pretty false`, the default when output is not a terminal) and the pretty
  * `file:line:col - error TS1234: …` form with its colour codes, code frames and related
  * locations, which are skipped. Indented lines straight after a header are the message
- * chain. Lines may carry a GitHub Actions timestamp, a `##[error]`-style prefix, or a pnpm
- * or Turborepo workspace prefix; chain lines join the open diagnostic with the same prefix,
+ * chain. Lines may carry a GitHub Actions timestamp, a `##[error]`-style prefix, or a pnpm,
+ * Turborepo, Lerna, Yarn or concurrently prefix; chain lines join the open diagnostic with the same prefix,
  * so the interleaved output of parallel tasks stays apart. Diagnostics with no file
  * (`error TS5083: …`) are kept with `file`, `line` and `col` set to `null`. Workflow
  * commands such as `::error file=…::` are not read. Exact duplicates are dropped, order is
