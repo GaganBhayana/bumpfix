@@ -1,0 +1,21 @@
+[96msrc/app/cookies.ts[0m:[93m12[0m:[93m26[0m - [91merror[0m[90m TS2339: [0mProperty 'get' does not exist on type 'Promise<ReadonlyRequestCookies>'.
+
+[7m12[0m   const token = cookies().get('session');
+[7m  [0m [91m                         ~~~[0m
+
+[96msrc/server/router.ts[0m:[93m40[0m:[93m7[0m - [91merror[0m[90m TS2322: [0mType 'number' is not assignable to type 'string'.
+  Types of property 'id' are incompatible.
+
+[7m40[0m const route: Route = { id: 1 };
+[7m  [0m [91m      ~~~~~[0m
+
+  [96msrc/types.ts[0m:[93m2[0m:[93m3[0m - The expected type comes from property 'id' which is declared here on type 'Route'
+    [7m2[0m   id: string;
+    [7m [0m [96m  ~~[0m
+
+
+Found 2 errors in 2 files.
+
+Errors  Files
+     1  src/app/cookies.ts[90m:12[0m
+     1  src/server/router.ts[90m:40[0m
