@@ -33,7 +33,7 @@ Status values: `todo`, `review (PR #n)`, `done (PR #n)`, `blocked: <reason>`. Si
 - Acceptance: tests for each signal and for mixed PRs (not an upgrade).
 
 ### BF-005 TypeScript compiler error parser
-- Status: review (PR #5)
+- Status: done (PR #5)
 - Size: S
 - Depends on: none
 - Goal: `src/logs/tsc.ts` extracts diagnostics `{file, line, col, code, message, tool:'tsc'}` from `tsc` output, including multi-line messages and GitHub Actions log prefixes (timestamps, `##[error]`).
