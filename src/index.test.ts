@@ -26,3 +26,9 @@ test('exports upgrade PR detection', async () => {
   assert.equal(typeof bumpfix.parseUpgradeTitle, 'function');
   assert.equal(typeof bumpfix.isManifestPath, 'function');
 });
+
+test('exports the tsc log parser', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.parseTscLog, 'function');
+  assert.equal(bumpfix.MAX_TSC_DIAGNOSTICS, 1000);
+});

@@ -1,0 +1,15 @@
+2026-12-11T04:12:10.1034567Z ##[group]Run npm run typecheck
+2026-12-11T04:12:10.1035012Z npm run typecheck
+2026-12-11T04:12:10.1101234Z shell: /usr/bin/bash -e {0}
+2026-12-11T04:12:10.1101890Z ##[endgroup]
+2026-12-11T04:12:10.5512345Z 
+2026-12-11T04:12:10.5513001Z > web@2.3.0 typecheck
+2026-12-11T04:12:10.5513456Z > tsc --noEmit -p tsconfig.json
+2026-12-11T04:12:10.5513789Z 
+2026-12-11T04:12:14.9021345Z ##[error]src/app/cookies.ts(12,26): error TS2339: Property 'get' does not exist on type 'Promise<ReadonlyRequestCookies>'.
+2026-12-11T04:12:14.9023456Z ##[error]src/server/router.ts(40,7): error TS2322: Type '{ path: string; handler: (req: Request) => Response; }' is not assignable to type 'Route'.
+2026-12-11T04:12:14.9023999Z   Types of property 'handler' are incompatible.
+2026-12-11T04:12:14.9024321Z     Type '(req: Request) => Response' is not assignable to type 'Handler<unknown>'.
+2026-12-11T04:12:14.9024777Z       Type 'Response' is not assignable to type 'Promise<Response>'.
+2026-12-11T04:12:14.9025111Z ##[error]src/legacy/index.ts(3,10): error TS2305: Module '"zod"' has no exported member 'ZodSchema'.
+2026-12-11T04:12:15.0012345Z ##[error]Process completed with exit code 2.
