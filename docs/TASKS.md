@@ -81,12 +81,69 @@ Status values: `todo`, `review (PR #n)`, `done (PR #n)`, `blocked: <reason>`. Si
 - Goal: `src/report.ts` renders the commit message body and PR comment: bump table, diagnostics before/after, applied recipes or steps, checks run.
 - Acceptance: snapshot tests.
 
-## M1 Fix loop (outline, detailed by the weekly planning session)
+## M1 Fix loop (target Mar 2027)
 
-- BF-012 Depend on forge-core; pipeline skeleton with fake collectors.
-- BF-013 Fetch CI logs for a failing check and map to diagnostics.
-- BF-014 Fetch release notes and changelogs from GitHub releases and registry metadata.
-- BF-015 Call-site finder for APIs named in diagnostics.
-- BF-016 Fix ladder: recipes → codemods → agent (budgeted), with verification loop.
-- BF-017 Commit and comment on the upgrade PR.
-- BF-018 Recipe candidate capture.
+Tasks that need forge-core list it as an external dependency. BumpFix runs in the user's own CI (PLAN: privacy), so the entry point is a GitHub Action and code runs with forge-core's local runner inside that job.
+
+### BF-012 Depend on forge-core; pipeline skeleton
+- Status: todo
+- Size: M
+- Depends on: BF-004, BF-005; external: forge-core v0.2.0 tag
+- Goal: add forge-core as a Git dependency pinned to a release tag, with the offline setup in `CLAUDE.md` building that tag into `node_modules` (as proof does) and a test that keeps the tag in `package.json` and `CLAUDE.md` equal. `src/pipeline.ts` takes collectors (upgrade PR, failing logs, change context) and steps (fix ladder, verify, report) as interfaces and runs detect → diagnostics → context → fix → verify → report, returning forge-core `Result`s. A PR that is not an upgrade, or whose checks are green, stops early with a reason.
+- Acceptance: pipeline tests with fakes for a red upgrade PR (report produced), a non-upgrade PR and a green upgrade PR (both skipped with a reason); `npm install && npm run check` green in CI with the dependency.
+
+### BF-013 Fetch failing CI logs and map them to diagnostics
+- Status: todo
+- Size: M
+- Depends on: BF-006, BF-007, BF-012
+- Goal: `src/collect/logs.ts` lists the failed check runs on the PR's head SHA, finds the Actions jobs behind them and downloads each job log (`GET .../actions/jobs/{id}/logs`, a redirect to a signed URL on another origin, fetched without the GitHub token). Logs are capped (keep the last 2 MiB), passed to every parser (tsc, Jest/Vitest, pytest), and the diagnostics de-duplicated by file, line and code. Checks not run by Actions are reported as "log unavailable", never guessed. Requests go through a small read-only reader on forge-core's HTTP client.
+- Acceptance: tests against forge-core's fake HTTP client for one failed job, several jobs with overlapping diagnostics, an oversized log (tail kept), a non-Actions check and the redirect fetched without `authorization`.
+
+### BF-014 Release notes and changelogs between versions
+- Status: todo
+- Size: M
+- Depends on: BF-008, BF-012
+- Goal: `src/collect/changes.ts` finds each bumped package's source repository from registry metadata (npm `repository.url`, PyPI `project_urls`), accepted only when it normalises to a `github.com/<owner>/<repo>` URL, then reads GitHub releases whose tags fall in `(from, to]` (`v1.2.3`, `1.2.3` and monorepo `name@1.2.3` forms), falling back to `CHANGELOG.md` on the default branch through BF-008. All text is untrusted, size-capped per package, and marked with its source URL.
+- Acceptance: tests with fake registry and GitHub responses for npm and PyPI packages, a monorepo tag scheme, no releases (changelog used), a non-GitHub repository (skipped with a reason) and an oversized release body.
+
+### BF-015 Call-site finder for APIs named in diagnostics
+- Status: todo
+- Size: M
+- Depends on: BF-005, BF-006, BF-007
+- Goal: `src/context/callsites.ts` takes diagnostics, the bumped package names and a read-only view of the repository (`list()` and `read(path)`, injected) and returns where the package is imported in JS/TS and Python files and the call sites (file, line, short snippet) of identifiers named in the diagnostics, including renamed imports (`import { a as b }`, `from x import a as b`). Lexical, linear, skips `node_modules`, vendored and generated paths, and caps files read and results.
+- Acceptance: tests on small fixture trees for named, default, namespace and renamed imports, Python `import x.y as z`, an identifier only in a comment (not a call site), and the caps.
+
+### BF-016 Fix ladder: recipes and codemods with a verification loop
+- Status: todo
+- Size: M
+- Depends on: BF-009, BF-010, BF-012
+- Goal: `src/fix/ladder.ts` tries fixes in order: matching recipes (BF-009) of kind `patch` or `codemod`, then built-in codemods, each applied to a scratch copy, checked by the anti-cheat verifier (BF-010), then verified by running the repo's build, type-check and test commands (from config, defaulting to `npm run build --if-present`, `npx tsc --noEmit`, `npm test`) through forge-core's local runner with timeouts and output caps. The first step whose verification passes wins; each attempt is recorded with its diagnostics before and after. Stops after 3 failed attempts.
+- Acceptance: tests with a fake runner and fake recipes for a recipe that fixes the build, a recipe rejected by anti-cheat, a fix that leaves new diagnostics (next step tried), all steps failing and the attempt cap.
+
+### BF-016b Agent step in the fix ladder
+- Status: todo
+- Size: M
+- Depends on: BF-013, BF-014, BF-015, BF-016; external: a forge-core release with FC-024 (structured JSON output)
+- Goal: the ladder's last step asks a model, through forge-core's budget ledger (default $1 per PR) and injection guard, for a patch limited to files named in the diagnostics. The prompt holds the diagnostics, changelog sections and call sites, all wrapped as untrusted data. The answer is JSON `{ edits: [{ path, find, replace }], explanation }`, validated; an edit outside the allowed files, a `find` that does not match exactly once, or a patch that fails anti-cheat is refused without retrying the same edit. Verified like the other steps.
+- Acceptance: tests with forge-core's fake provider for a valid fix, an edit outside the allowed files, an ambiguous `find`, an anti-cheat rejection, the budget refused before a call and invalid JSON.
+
+### BF-017 Commit and comment on the upgrade PR
+- Status: todo
+- Size: M
+- Depends on: BF-011, BF-016
+- Goal: `src/act/commit.ts` writes a verified fix as one commit on the upgrade PR's own branch through the Git Data API (blobs, tree, commit, then a non-forced ref update that fails if the branch moved), with the BF-011 message, and upserts one sticky PR comment with the summary. It refuses a branch from a fork, the default branch or a protected branch, and never merges.
+- Acceptance: tests with forge-core's fake HTTP client for a commit and comment, a branch that moved (no write, reported), a fork PR, the default branch refused, and a second run updating the same comment.
+
+### BF-018 Recipe candidate capture
+- Status: todo
+- Size: S
+- Depends on: BF-009, BF-016
+- Goal: `src/recipes/capture.ts` turns a verified fix into a candidate recipe in the PLAN.md format: package, `from`/`to` ranges widened to the major versions involved, symptom patterns from diagnostic messages with file paths, line numbers and local identifiers generalised, and the fix as a patch reference. The candidate is shown in the PR comment and written to `recipes/candidates/`; it is never published without review.
+- Acceptance: tests for a TypeScript and a pytest fix, a message with paths and quoted identifiers generalised, and a candidate that validates against the BF-009 schema.
+
+### BF-019 GitHub Action entry
+- Status: todo
+- Size: M
+- Depends on: BF-013, BF-017
+- Goal: `action.yml` and `src/action/main.ts` run the pipeline in the user's workflow on `workflow_run` (completed, failure) or `pull_request`, reading the event payload and `GITHUB_TOKEN` from the environment. It only acts when the PR's branch belongs to the same repository, logs no token or log text, and exits 0 with a summary when there is nothing to fix. `docs/` gets a workflow example with the least permissions it needs (`contents: write`, `pull-requests: write`, `actions: read`, `checks: read`).
+- Acceptance: tests that run the entry with fake event payloads for a red upgrade PR, a fork PR (skipped), a non-upgrade PR and a missing token.
