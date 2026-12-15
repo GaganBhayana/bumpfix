@@ -32,3 +32,9 @@ test('exports the tsc log parser', async () => {
   assert.equal(typeof bumpfix.parseTscLog, 'function');
   assert.equal(bumpfix.MAX_TSC_DIAGNOSTICS, 1000);
 });
+
+test('exports the Jest and Vitest log parser', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.parseJestLog, 'function');
+  assert.equal(bumpfix.MAX_TEST_FAILURES, 1000);
+});
