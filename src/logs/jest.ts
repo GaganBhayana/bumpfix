@@ -61,7 +61,8 @@ const MAX_TITLES = 32;
 // Every pattern is anchored at the start, and none has nested or adjacent unbounded
 // repetition, so each runs in time linear in the (already capped) line length.
 const STATUS = /^\s{0,2}(FAIL|PASS)\s{1,4}(\S.*)$/;
-const JEST_DURATION = /\s\(\d{1,7}(?:\.\d{1,3})? ?m?s\)$/;
+// `(5.21 s)`, and with `--logHeapUsage` `(5.21 s, 312 MB heap size)` or `(312 MB heap size)`.
+const JEST_DETAIL = /\s\((?:\d{1,7}(?:\.\d{1,3})? ?m?s(?:, \d{1,9} MB heap size)?|\d{1,9} MB heap size)\)$/;
 const JEST_TITLE = /^\s{0,4}● (.+)$/;
 const JEST_SNAPSHOT_FOOTER = /^\s*› \d{1,7} snapshots? /;
 const JEST_SUMMARY = /^(?:Test Suites|Snapshots|Tests): /;
@@ -72,6 +73,7 @@ const CODE_FRAME = /^\s*(?:>\s*)?\d{1,7} ?\|/;
 const CARET = /^\s*\|\s*\^+$/;
 const MESSAGE_END = /^(?:This error originated in|Serialized Error:|The latest test that might've caused)/;
 const LOCATION = /^(.*):(\d{1,7}):(\d{1,7})$/;
+const NO_LOCATION = /^(?:<anonymous>|native|index \d{1,7})$/; // V8 frames with no file
 const MATCHER = /^expect\(.{0,200}?\)(?:\.(?:not|resolves|rejects))*\.(to[A-Za-z]{1,40})\(/;
 const ERROR_NAME = /^([A-Z][\w$]{0,60}?(?:Error|Exception))\b/;
 const CHECKOUT = [
@@ -244,13 +246,24 @@ function readFrame(line: string, tool: TestTool, root: string | null): Frame | n
     }
     const frame = parseLocation(loc, root);
     if (frame) return frame;
-    return s.endsWith(')') ? null : undefined; // "at least one…" in a message is not a frame
+    // `at new Promise (<anonymous>)` is a frame; `at least one item (got 0)` in a message is not.
+    return NO_LOCATION.test(loc) ? null : undefined;
   }
   if (!t.startsWith('❯ ')) return undefined;
-  const s = t.slice(2).trim();
-  const space = s.indexOf(' ');
-  const first = space < 0 ? s : s.slice(0, space);
-  return parseLocation(space < 0 || /[/\\:]/.test(first) ? s : s.slice(space + 1), root);
+  return parseLocation(vitestLocation(t.slice(2).trim()), root);
+}
+
+// Vitest prints `❯ [method ]path:line:col`, and the method may hold spaces (`new Foo`, `async run`).
+// The path starts at the first word with a separator or a colon, so `src/my dir/a.ts` stays whole.
+function vitestLocation(text: string): string {
+  let start = 0;
+  while (start < text.length) {
+    const space = text.indexOf(' ', start);
+    const end = space < 0 ? text.length : space;
+    if (/[/\\:]/.test(text.slice(start, end))) return text.slice(start);
+    start = end + 1;
+  }
+  return text;
 }
 
 function parseLocation(loc: string, root: string | null): Frame | null {
@@ -294,7 +307,7 @@ function repoPath(raw: string, root: string | null): string | null {
 }
 
 function jestPath(rest: string, root: string | null): string | null {
-  let path = rest.replace(JEST_DURATION, '');
+  let path = rest.replace(JEST_DETAIL, '');
   const badge = path.lastIndexOf('  '); // `FAIL  web  src/a.test.ts` with a project badge
   if (badge >= 0) path = path.slice(badge + 2);
   return repoPath(path, root);

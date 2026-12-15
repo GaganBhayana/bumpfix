@@ -107,6 +107,32 @@ test('finds the first in-repo frame and makes paths repo-relative', () => {
   );
 });
 
+test('reads Vitest frames whose method name has spaces', () => {
+  const frame = (line: string) => {
+    const log = ['⎯⎯⎯ Failed Tests 1 ⎯⎯⎯', ' FAIL  src/a.test.ts > a > b', 'TypeError: boom', line, '', ' Test Files  1 failed (1)'];
+    return parse(log.join('\n')).map((f) => [f.file, f.line, f.col]);
+  };
+  assert.deepEqual(frame(' ❯ new Foo src/foo.ts:3:9'), [['src/foo.ts', 3, 9]]);
+  assert.deepEqual(frame(' ❯ async runTest src/run.ts:4:1'), [['src/run.ts', 4, 1]]);
+  assert.deepEqual(frame(' ❯ go src/my dir/x.ts:5:2'), [['src/my dir/x.ts', 5, 2]]);
+  assert.deepEqual(frame(' ❯ Foo.bar a.test.ts:6:3'), [['a.test.ts', 6, 3]]);
+});
+
+test('reads Jest FAIL headers with --logHeapUsage details', () => {
+  const testFile = (header: string) => parse([header, '  ● a › b', '', '    Error: x', ''].join('\n'))[0]!.testFile;
+  assert.equal(testFile('FAIL src/a.test.ts (5.21 s, 312 MB heap size)'), 'src/a.test.ts');
+  assert.equal(testFile('FAIL src/a.test.ts (312 MB heap size)'), 'src/a.test.ts');
+  assert.equal(testFile('FAIL src/a.test.ts (fixture)'), 'src/a.test.ts (fixture)', 'other parentheses are part of the path');
+});
+
+test('reads only location-less V8 frames as frames inside a Jest message', () => {
+  const [failure] = parse(
+    jestBlock('t', ['Error: expected', 'at least one item (got 0)', 'more text', '', '  at new Promise (<anonymous>)', '  at async Promise.all (index 0)', '  at go (src/go.ts:2:3)']),
+  );
+  assert.equal(failure!.message, 'Error: expected\nat least one item (got 0)\nmore text');
+  assert.deepEqual([failure!.file, failure!.line, failure!.col], ['src/go.ts', 2, 3]);
+});
+
 test('keeps message lines that only look like frames, and reads a Jest project badge', () => {
   const [failure] = parse(
     ['FAIL  web  src/list.test.ts (1.2 s)', '  ● list › has items', '', '    Error: expected', '    at least one item', '', '      at src/list.ts:5:2'].join('\n'),
