@@ -40,7 +40,7 @@ Status values: `todo`, `review (PR #n)`, `done (PR #n)`, `blocked: <reason>`. Si
 - Acceptance: tests on realistic log snippets written for the tests.
 
 ### BF-006 Jest and Vitest failure parser
-- Status: review
+- Status: review (PR #7)
 - Size: M
 - Depends on: BF-005
 - Goal: `src/logs/jest.ts` extracts failing test names, files, assertion messages and the first stack frame inside the repo.
