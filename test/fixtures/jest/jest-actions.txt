@@ -1,0 +1,113 @@
+2026-12-11T04:12:10.1000000Z ##[group]Run npm test
+2026-12-11T04:12:10.1000001Z npm test
+2026-12-11T04:12:10.1000002Z shell: /usr/bin/bash -e {0}
+2026-12-11T04:12:10.1000003Z ##[endgroup]
+2026-12-11T04:12:10.1000004Z 
+2026-12-11T04:12:10.1000005Z > web@2.3.0 test
+2026-12-11T04:12:10.1000006Z > jest --ci
+2026-12-11T04:12:10.1000007Z 
+2026-12-11T04:12:10.1000008Z PASS src/utils/slug.test.ts
+2026-12-11T04:12:10.1000009Z [0m[7m[1m[31m FAIL [39m[22m[27m[0m [2msrc/utils/[22m[1mformat.test.ts[22m (5.21 s)
+2026-12-11T04:12:10.1000010Z   formatDate
+2026-12-11T04:12:10.1000011Z     ✓ formats ISO dates (3 ms)
+2026-12-11T04:12:10.1000012Z     ✕ formats with a locale (5 ms)
+2026-12-11T04:12:10.1000013Z     ✕ renders the header (2 ms)
+2026-12-11T04:12:10.1000014Z 
+2026-12-11T04:12:10.1000015Z   ● formatDate › formats with a locale
+2026-12-11T04:12:10.1000016Z 
+2026-12-11T04:12:10.1000017Z     expect(received).toBe(expected) // Object.is equality
+2026-12-11T04:12:10.1000018Z 
+2026-12-11T04:12:10.1000019Z     Expected: "15 Dec 2026"
+2026-12-11T04:12:10.1000020Z     Received: "Dec 15, 2026"
+2026-12-11T04:12:10.1000021Z 
+2026-12-11T04:12:10.1000022Z       10 |   it('formats with a locale', () => {
+2026-12-11T04:12:10.1000023Z       11 |     const out = formatDate(new Date('2026-12-15'), 'en-GB');
+2026-12-11T04:12:10.1000024Z     > 12 |     expect(out).toBe('15 Dec 2026');
+2026-12-11T04:12:10.1000025Z          |                 ^
+2026-12-11T04:12:10.1000026Z       13 |   });
+2026-12-11T04:12:10.1000027Z       14 |
+2026-12-11T04:12:10.1000028Z 
+2026-12-11T04:12:10.1000029Z       at Object.<anonymous> (src/utils/format.test.ts:12:17)
+2026-12-11T04:12:10.1000030Z 
+2026-12-11T04:12:10.1000031Z   ● formatDate › renders the header
+2026-12-11T04:12:10.1000032Z 
+2026-12-11T04:12:10.1000033Z     expect(received).toMatchSnapshot()
+2026-12-11T04:12:10.1000034Z 
+2026-12-11T04:12:10.1000035Z     Snapshot name: `formatDate renders the header 1`
+2026-12-11T04:12:10.1000036Z 
+2026-12-11T04:12:10.1000037Z     - Snapshot  - 1
+2026-12-11T04:12:10.1000038Z     + Received  + 1
+2026-12-11T04:12:10.1000039Z 
+2026-12-11T04:12:10.1000040Z     - <h1>Hello</h1>
+2026-12-11T04:12:10.1000041Z     + <h1 class="title">Hello</h1>
+2026-12-11T04:12:10.1000042Z 
+2026-12-11T04:12:10.1000043Z       20 |   it('renders the header', () => {
+2026-12-11T04:12:10.1000044Z     > 21 |     expect(render()).toMatchSnapshot();
+2026-12-11T04:12:10.1000045Z          |                      ^
+2026-12-11T04:12:10.1000046Z       22 |   });
+2026-12-11T04:12:10.1000047Z 
+2026-12-11T04:12:10.1000048Z       at Object.<anonymous> (src/utils/format.test.ts:21:22)
+2026-12-11T04:12:10.1000049Z 
+2026-12-11T04:12:10.1000050Z   ● Console
+2026-12-11T04:12:10.1000051Z 
+2026-12-11T04:12:10.1000052Z     console.log
+2026-12-11T04:12:10.1000053Z       rendering header
+2026-12-11T04:12:10.1000054Z 
+2026-12-11T04:12:10.1000055Z       at log (src/utils/format.ts:30:13)
+2026-12-11T04:12:10.1000056Z 
+2026-12-11T04:12:10.1000057Z  › 1 snapshot failed.
+2026-12-11T04:12:10.1000058Z FAIL src/api/client.test.ts
+2026-12-11T04:12:10.1000059Z   ● Test suite failed to run
+2026-12-11T04:12:10.1000060Z 
+2026-12-11T04:12:10.1000061Z     Cannot find module 'node-fetch' from 'src/api/client.ts'
+2026-12-11T04:12:10.1000062Z 
+2026-12-11T04:12:10.1000063Z     Require stack:
+2026-12-11T04:12:10.1000064Z       src/api/client.ts
+2026-12-11T04:12:10.1000065Z       src/api/client.test.ts
+2026-12-11T04:12:10.1000066Z 
+2026-12-11T04:12:10.1000067Z     > 1 | import fetch from 'node-fetch';
+2026-12-11T04:12:10.1000068Z         | ^
+2026-12-11T04:12:10.1000069Z       2 |
+2026-12-11T04:12:10.1000070Z 
+2026-12-11T04:12:10.1000071Z       at Resolver._throwModNotFoundError (node_modules/jest-resolve/build/resolver.js:427:11)
+2026-12-11T04:12:10.1000072Z       at Object.<anonymous> (src/api/client.ts:1:1)
+2026-12-11T04:12:10.1000073Z       at Object.<anonymous> (src/api/client.test.ts:1:1)
+2026-12-11T04:12:10.1000074Z 
+2026-12-11T04:12:10.1000075Z FAIL src/parse/parse.test.ts
+2026-12-11T04:12:10.1000076Z   parse
+2026-12-11T04:12:10.1000077Z     ✕ rejects bad input (1 ms)
+2026-12-11T04:12:10.1000078Z 
+2026-12-11T04:12:10.1000079Z   ● parse › rejects bad input
+2026-12-11T04:12:10.1000080Z 
+2026-12-11T04:12:10.1000081Z     TypeError: Cannot read properties of undefined (reading 'map')
+2026-12-11T04:12:10.1000082Z 
+2026-12-11T04:12:10.1000083Z        3 | export function parse(input: Input) {
+2026-12-11T04:12:10.1000084Z     >  4 |   return input.items.map(toItem);
+2026-12-11T04:12:10.1000085Z          |                      ^
+2026-12-11T04:12:10.1000086Z 
+2026-12-11T04:12:10.1000087Z       at map (/home/runner/work/web/web/src/parse/parse.ts:4:22)
+2026-12-11T04:12:10.1000088Z       at Object.<anonymous> (/home/runner/work/web/web/src/parse/parse.test.ts:9:5)
+2026-12-11T04:12:10.1000089Z       at Promise.then.completed (/home/runner/work/web/web/node_modules/jest-circus/build/utils.js:298:28)
+2026-12-11T04:12:10.1000090Z       at new Promise (<anonymous>)
+2026-12-11T04:12:10.1000091Z       at processTicksAndRejections (node:internal/process/task_queues:95:5)
+2026-12-11T04:12:10.1000092Z 
+2026-12-11T04:12:10.1000093Z Summary of all failing tests
+2026-12-11T04:12:10.1000094Z FAIL src/parse/parse.test.ts
+2026-12-11T04:12:10.1000095Z   ● parse › rejects bad input
+2026-12-11T04:12:10.1000096Z 
+2026-12-11T04:12:10.1000097Z     TypeError: Cannot read properties of undefined (reading 'map')
+2026-12-11T04:12:10.1000098Z 
+2026-12-11T04:12:10.1000099Z        3 | export function parse(input: Input) {
+2026-12-11T04:12:11.1000100Z     >  4 |   return input.items.map(toItem);
+2026-12-11T04:12:11.1000101Z          |                      ^
+2026-12-11T04:12:11.1000102Z 
+2026-12-11T04:12:11.1000103Z       at map (/home/runner/work/web/web/src/parse/parse.ts:4:22)
+2026-12-11T04:12:11.1000104Z       at Object.<anonymous> (/home/runner/work/web/web/src/parse/parse.test.ts:9:5)
+2026-12-11T04:12:11.1000105Z 
+2026-12-11T04:12:11.1000106Z 
+2026-12-11T04:12:11.1000107Z Snapshots:   1 failed, 1 total
+2026-12-11T04:12:11.1000108Z Test Suites: 3 failed, 1 passed, 4 total
+2026-12-11T04:12:11.1000109Z Tests:       3 failed, 6 passed, 9 total
+2026-12-11T04:12:11.1000110Z Time:        7.902 s
+2026-12-11T04:12:11.1000111Z Ran all test suites.
+2026-12-11T04:12:11.1000112Z ##[error]Process completed with exit code 1.

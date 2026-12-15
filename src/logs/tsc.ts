@@ -1,4 +1,5 @@
 import type { ParseResult } from '../version/semver.ts';
+import { cleanLogLine } from './clean.ts';
 
 /** How tsc labels a diagnostic. */
 export type TscCategory = 'error' | 'warning' | 'message';
@@ -44,16 +45,11 @@ export const MAX_TSC_LOG_LENGTH = 16 * 1024 * 1024;
 export const MAX_TSC_DIAGNOSTICS = 1000;
 /** Longest message kept; longer chains are cut and end in `…`. */
 export const MAX_TSC_MESSAGE_LENGTH = 8192;
-const MAX_HEADER_LINE = 64 * 1024;
 const MAX_PATH_LENGTH = 4096;
 
 // Every pattern is anchored. The lazy path stops at the first location that is followed by
 // a category, and each attempt only scans the digit run after one `(` or `:`, so matching
 // stays linear in the line length.
-const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z ?/;
-const ACTIONS_COMMAND = /^##\[[a-z]{1,16}\]/;
-const ANSI = /\x1b\[[0-9;?]{0,32}[ -/]{0,4}[@-~]/g;
-const CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 const PAREN_FORM = /^(\S.*?)\((\d{1,7}),(\d{1,7})\): (error|warning|message) TS(\d{1,6}): ?(.*)$/;
 const PRETTY_FORM = /^(\S.*?):(\d{1,7}):(\d{1,7}) - (error|warning|message) TS(\d{1,6}): ?(.*)$/;
 const GLOBAL_FORM = /^(error|warning|message) TS(\d{1,6}): ?(.*)$/;
@@ -102,7 +98,7 @@ export function parseTscLog(text: string): ParseResult<TscLog> {
     }
   };
   for (const raw of text.split('\n')) {
-    const line = cleanLine(raw);
+    const line = cleanLogLine(raw);
     const prefix = WORKSPACE_PREFIX.exec(line)?.[0];
     const owner = (prefix !== undefined && open.has(prefix) ? prefix : undefined) ?? (open.has('') ? '' : undefined);
     const entry = owner === undefined ? undefined : open.get(owner);
@@ -146,12 +142,6 @@ interface Header {
   readonly category: TscCategory;
   readonly code: string;
   readonly message: string;
-}
-
-function cleanLine(raw: string): string {
-  let line = raw.length > MAX_HEADER_LINE ? raw.slice(0, MAX_HEADER_LINE) : raw;
-  line = line.replace(ANSI, '').replace(CONTROL, (c) => (c === '\t' ? '\t' : ''));
-  return line.replace(TIMESTAMP, '').replace(ACTIONS_COMMAND, '').trimEnd();
 }
 
 // A located diagnostic after a workspace prefix wins over reading the prefix as part of the
