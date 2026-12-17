@@ -47,7 +47,7 @@ Status values: `todo`, `review (PR #n)`, `done (PR #n)`, `blocked: <reason>`. Si
 - Acceptance: tests for Jest and Vitest output formats, including snapshot failures.
 
 ### BF-007 pytest and Python import error parser
-- Status: review
+- Status: review (PR #8)
 - Size: M
 - Depends on: BF-005
 - Goal: `src/logs/pytest.ts` extracts failures and errors (`ImportError`, `ModuleNotFoundError`, `AttributeError`, `TypeError`) with file and line from short and long tracebacks.
