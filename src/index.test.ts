@@ -51,3 +51,10 @@ test('exports the recipe schema and matcher', async () => {
   assert.equal(typeof bumpfix.parseRecipeJson, 'function');
   assert.equal(typeof bumpfix.matchRecipes, 'function');
 });
+
+test('exports the call-site finder', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.findCallSites, 'function');
+  assert.equal(typeof bumpfix.diagnosticNames, 'function');
+  assert.equal(typeof bumpfix.isScannedPath, 'function');
+});
