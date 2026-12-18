@@ -1,0 +1,16 @@
+{
+  "id": "types-react-18-to-19-global-jsx",
+  "title": "React 19 types: use React.JSX instead of the global JSX namespace",
+  "package": "@types/react",
+  "from": ">=18 <19",
+  "to": ">=19 <20",
+  "symptoms": [
+    { "pattern": "Cannot find namespace 'JSX'.", "code": "TS2503", "tool": "tsc" }
+  ],
+  "fix": {
+    "kind": "instructions",
+    "text": "@types/react 19 removed the global JSX namespace. Replace JSX.Element, JSX.IntrinsicElements and other JSX.* type references with React.JSX.* (import React or import type { JSX } from 'react' where React is not in scope)."
+  },
+  "evidence": [],
+  "docs": ["https://react.dev/blog/2024/04/25/react-19-upgrade-guide"]
+}

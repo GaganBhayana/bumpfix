@@ -61,7 +61,7 @@ Status values: `todo`, `review (PR #n)`, `done (PR #n)`, `blocked: <reason>`. Si
 - Acceptance: tests for each heading style and for missing versions.
 
 ### BF-009 Recipe schema and matcher
-- Status: todo
+- Status: done (PR #10)
 - Size: M
 - Depends on: BF-001, BF-005
 - Goal: `src/recipes/` defines the recipe format (see PLAN.md), validates it, and matches recipes to a bump plus diagnostics by package, version ranges and symptom patterns, ranked by specificity.

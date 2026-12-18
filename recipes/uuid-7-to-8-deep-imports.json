@@ -1,0 +1,18 @@
+{
+  "id": "uuid-7-to-8-deep-imports",
+  "title": "uuid 8: import named functions instead of deep paths",
+  "package": "uuid",
+  "from": ">=3 <8",
+  "to": ">=8",
+  "symptoms": [
+    { "pattern": "Cannot find module 'uuid/v4'", "code": "TS2307", "tool": "tsc" },
+    { "pattern": "Cannot find module 'uuid/v4'", "tool": "jest" },
+    { "pattern": "Cannot find module 'uuid/v1'" }
+  ],
+  "fix": {
+    "kind": "instructions",
+    "text": "uuid 8 removed deep imports such as require('uuid/v4'). Replace them with the named export: import { v4 as uuidv4 } from 'uuid' (or const { v4: uuidv4 } = require('uuid')), and the same for v1, v3 and v5."
+  },
+  "evidence": [],
+  "docs": ["https://github.com/uuidjs/uuid/blob/main/CHANGELOG.md"]
+}

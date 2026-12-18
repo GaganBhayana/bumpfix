@@ -45,18 +45,31 @@ Pure logic (`src/bump/`, `src/logs/`, `src/changelog/`, `src/recipes/`, `src/ver
 
 ## Recipe format
 
-```yaml
-id: next-14-to-15-async-request-apis
-package: next
-from: ">=14 <15"
-to: ">=15 <16"
-symptoms:
-  - pattern: "Property 'get' does not exist on type 'Promise<ReadonlyRequestCookies>'"
-fix:
-  kind: codemod | patch | instructions
-  ref: codemods/next15-async-cookies.ts
-evidence: [PR links where it worked]
+Recipes live in `recipes/<id>.json`, one per file. They are JSON rather than YAML so they load with `JSON.parse` and no runtime dependency; `src/recipes/recipe.ts` validates them and `src/recipes/match.ts` matches them.
+
+```json
+{
+  "id": "next-14-to-15-async-request-apis",
+  "title": "Next.js 15: await cookies(), headers() and draftMode()",
+  "package": "next",
+  "from": ">=14 <15",
+  "to": ">=15 <16",
+  "symptoms": [
+    { "pattern": "does not exist on type 'Promise<ReadonlyRequestCookies>'", "code": "TS2339", "tool": "tsc" }
+  ],
+  "fix": { "kind": "instructions", "text": "Await cookies() …" },
+  "evidence": ["https://github.com/<owner>/<repo>/pull/<n>"],
+  "docs": ["https://nextjs.org/docs/app/building-your-application/upgrading/version-15"]
+}
 ```
+
+- `from` and `to` are npm ranges for the versions before and after the upgrade.
+- A symptom `pattern` is literal text (at least 8 characters) found in a diagnostic message, compared with whitespace runs collapsed and case kept; `code` and `tool` (`tsc`, `jest`, `vitest`, `pytest`, `python`) narrow it. Patterns are not regular expressions, so a recipe can't make matching slow.
+- `fix` is `{ "kind": "codemod" | "patch", "ref": "<relative path in the library>" }` or `{ "kind": "instructions", "text": "…" }` for the agent step.
+- `evidence` holds PR links where the fix worked; `docs` holds migration guides. Both are https only and may be empty.
+- `package` is the name exactly as in `package.json` (legacy mixed-case names like `JSONStream` included). No text field may hold control or bidi characters (recipes are public and contributed, and their text reaches PR comments and the agent step); `title` is one line.
+- A recipe applies when the package matches, both versions are in range and any symptom matches. Matches rank by matched symptoms, then `code`/`tool` conditions, then upper-bounded ranges, then the longest matched pattern.
+- Only npm packages for now; Python recipes (PEP 440 ranges) come with M2 Python support.
 
 ## Milestones
 
