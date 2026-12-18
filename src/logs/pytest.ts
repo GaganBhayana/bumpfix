@@ -72,6 +72,8 @@ export const MAX_PYTEST_MESSAGE_LENGTH = 4096;
 const STATS = / in \d{1,9}(?:\.\d{1,9})?s\b/; // `= 1 failed, 2 passed in 0.12s =`
 const SUMMARY = /^(FAILED|ERROR) (\S.*)$/;
 const OUTCOME = /^[A-Z]{4,10} /; // PASSED, SKIPPED, XFAIL, XPASS … in the short summary
+// `-q` ends with an unadorned `2 failed, 1 passed in 65.43s (0:01:05)`.
+const QUIET_STATS = /^(?:no tests ran|\d{1,9} [a-z]{1,12}(?:, \d{1,9} [a-z]{1,12}){0,15}) in \d{1,9}(?:\.\d{1,9})?s(?: \(\d{1,4}(?::\d{2}){1,2}\))?$/;
 const ENTRY_SEPARATOR = /^_(?: _)+$/;
 const SETUP_HEADER = /^ERROR at (?:setup|teardown) of (.+)$/;
 const LOCATION_TAIL = /^(?:in [\w<>.]{1,200}|[A-Za-z_][\w.]{0,200})$/; // `in func` (short) or `TypeError` (long)
@@ -89,7 +91,8 @@ const CHAINED = [
  * `ERRORS` (`ERROR collecting …`, `ERROR at setup of …`) and `FAILURES` sections, read from
  * long (the default), short or native tracebacks, joined with its `FAILED`/`ERROR` line in
  * the short test summary (`-q`, `-rA`) for the node id; summary lines with no block
- * (`--tb=no`, a cut log) become failures of their own. `ImportError while loading conftest`
+ * (`--tb=no`, a cut log) become failures of their own, with the full message pytest prints
+ * under them on CI or with `-vv`. `ImportError while loading conftest`
  * and `Traceback (most recent call last):` outside pytest's sections are read too, so a
  * failed `python -c "import app"` step is covered. Captured output, `PASSES` and warnings
  * are skipped. For each failure it keeps the exception text and the innermost frame inside
@@ -107,6 +110,9 @@ export function parsePytestLog(text: string, options: PytestLogOptions = {}): Pa
   let run = newRun();
   let section: Section = null;
   let block: Block | null = null;
+  // What the summary lines that are not entries belong to: pytest prints a multi-line message
+  // in full on CI and with `-vv`. 'outcome' after a PASSED, SKIPPED … line, whose text is dropped.
+  let more: SummaryEntry | 'outcome' | null = null;
 
   const close = (): void => {
     if (block) run.blocks.push(block);
@@ -125,6 +131,7 @@ export function parsePytestLog(text: string, options: PytestLogOptions = {}): Pa
     if (title !== null) {
       close();
       section = sectionOf(title);
+      more = null;
       if (section === 'session') {
         out.addRun(run);
         run = newRun();
@@ -133,10 +140,19 @@ export function parsePytestLog(text: string, options: PytestLogOptions = {}): Pa
     }
     if (section === 'summary') {
       const entry = readSummary(line, root);
-      if (entry && run.summary.length < 2 * MAX_PYTEST_FAILURES) run.summary.push(entry);
-      else if (entry) out.stop();
-      if (entry || line.trim() === '' || OUTCOME.test(line)) continue;
-      section = null; // `-q` ends with an unadorned `1 failed in 0.1s`
+      if (entry) {
+        if (run.summary.length < 2 * MAX_PYTEST_FAILURES) run.summary.push(entry);
+        else out.stop();
+        more = entry.message[0] === '' ? null : entry;
+        continue;
+      }
+      if (OUTCOME.test(line)) more = 'outcome';
+      else if (line.startsWith('!') && sepTitle(line, '!') !== null) more = null; // `!!! Interrupted: … !!!`
+      else if (QUIET_STATS.test(line) || line === TRACEBACK || line.startsWith(CONFTEST)) section = null;
+      else if (more !== null) {
+        if (more !== 'outcome') addSummaryLine(more, line);
+      } else if (line.trim() !== '') section = null; // `-q` with no stats line: the summary is over
+      if (section === 'summary') continue;
     }
     const current = block as Block | null; // assigned in closures, so TypeScript narrows it to null
     if (section === 'errors' || section === 'failures') {
@@ -191,7 +207,9 @@ interface SummaryEntry {
   readonly outcome: 'FAILED' | 'ERROR';
   readonly testFile: string | null;
   readonly test: string | null;
-  readonly message: string;
+  /** The text after ` - `, then any lines pytest printed under it. */
+  readonly message: string[];
+  messageLength: number;
 }
 
 interface Run {
@@ -318,7 +336,12 @@ function readSummary(line: string, root: string | null): SummaryEntry | null {
   const sep = id.indexOf('::');
   const testFile = repoPath(sep < 0 ? id : id.slice(0, sep), root);
   const test = sep < 0 ? null : id.slice(sep + 2);
-  return { outcome: m[1] as 'FAILED' | 'ERROR', testFile, test, message };
+  return { outcome: m[1] as 'FAILED' | 'ERROR', testFile, test, message: [message], messageLength: message.length };
+}
+
+function addSummaryLine(entry: SummaryEntry, line: string): void {
+  if (entry.messageLength <= MAX_PYTEST_MESSAGE_LENGTH) entry.message.push(line);
+  entry.messageLength += line.length + 1;
 }
 
 // `tests/a.py::test_x[a - b] - assert 1 == 2`: the node id ends before the first ` - ` that
@@ -477,7 +500,7 @@ function inRepo(file: string): boolean {
 
 function toFailure(block: Block, entry: SummaryEntry | undefined, root: string | null): PytestFailure {
   let syntax = splitSyntaxFrame(block.message, root);
-  if (finishMessage(syntax.lines) === '' && entry) syntax = splitSyntaxFrame([entry.message], root);
+  if (finishMessage(syntax.lines) === '' && entry) syntax = splitSyntaxFrame(entry.message, root);
   const message = finishMessage(syntax.lines);
   const testFile = entry?.testFile ?? block.testFile ?? (block.group === 'failure' ? (block.firstFrame?.file ?? null) : null);
   const code = codeOf(message);
@@ -496,7 +519,7 @@ function toFailure(block: Block, entry: SummaryEntry | undefined, root: string |
 }
 
 function fromSummary(entry: SummaryEntry, root: string | null): PytestFailure {
-  const syntax = splitSyntaxFrame([entry.message], root);
+  const syntax = splitSyntaxFrame(entry.message, root);
   const message = finishMessage(syntax.lines);
   const code = codeOf(message);
   return {
@@ -519,12 +542,11 @@ function fromSummary(entry: SummaryEntry, root: string | null): PytestFailure {
  */
 function splitSyntaxFrame(lines: readonly string[], root: string | null): { lines: readonly string[]; frame: Frame | null } {
   const lead = lines[0]?.trimStart() ?? '';
-  const frame = lead.startsWith('File "') ? readNativeFrame(lead.split('\n', 1)[0]!, root) : undefined;
+  const frame = lead.startsWith('File "') ? readNativeFrame(lead, root) : undefined;
   if (frame === undefined) return { lines, frame: null };
-  const text = lines.join('\n').split('\n');
-  const start = text.findIndex((line, i) => i > 0 && line !== '' && !/^\s/.test(line));
+  const start = lines.findIndex((line, i) => i > 0 && line !== '' && !/^\s/.test(line));
   if (start < 0) return { lines, frame: null };
-  return { lines: text.slice(start), frame: frame && inRepo(frame.file) ? frame : null };
+  return { lines: lines.slice(start), frame: frame && inRepo(frame.file) ? frame : null };
 }
 
 function codeOf(message: string): string {

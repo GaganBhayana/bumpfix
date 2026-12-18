@@ -101,6 +101,43 @@ test('keeps the import line as the location of a SyntaxError inside an installed
   assert.deepEqual([failure!.code, failure!.file, failure!.line, failure!.message], ['IndentationError', 'tests/test_a.py', 1, 'IndentationError: unexpected indent']);
 });
 
+test('keeps reading the short summary after a multi-line message (CI or -vv)', () => {
+  const summary = [
+    '=========================== short test summary info ============================',
+    'XFAIL tests/test_a.py::test_old - reason one',
+    'and its second line',
+    "FAILED tests/test_a.py::test_settings - ImportError: `BaseSettings` has been moved.",
+    '',
+    'For further information visit https://errors.pydantic.dev/2.10/u/import-error',
+    'FAILED tests/test_a.py::test_other - TypeError: x',
+    'ERROR tests/test_b.py',
+    '!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!',
+  ];
+  const quiet = parse([...summary, '2 failed, 1 xfailed, 1 error in 65.43s (0:01:05)', 'FAILED tests/after.py::test_x - not pytest'].join('\n'));
+  assert.deepEqual(
+    quiet.map((f) => [f.code, f.testFile, f.test, f.message]),
+    [
+      ['ImportError', 'tests/test_a.py', 'test_settings', 'ImportError: `BaseSettings` has been moved.\n\nFor further information visit https://errors.pydantic.dev/2.10/u/import-error'],
+      ['TypeError', 'tests/test_a.py', 'test_other', 'TypeError: x'],
+      ['Exception', 'tests/test_b.py', null, ''],
+    ],
+  );
+  const full = parse([...summary, '=================== 2 failed, 1 xfailed, 1 error in 0.12s ===================='].join('\n'));
+  assert.deepEqual(full, quiet);
+  const syntax = parse(
+    [
+      '=========================== short test summary info ============================',
+      'FAILED tests/test_a.py::test_lib -   File "/home/runner/work/shop/shop/shop/bad.py", line 3',
+      '    x = (',
+      '        ^',
+      "SyntaxError: '(' was never closed",
+      '1 failed in 0.10s',
+    ].join('\n'),
+  );
+  assert.deepEqual(syntax.map(row), [['error', 'SyntaxError', 'tests/test_a.py', 'test_lib', 'shop/bad.py', 3]]);
+  assert.equal(syntax[0]!.message, "SyntaxError: '(' was never closed");
+});
+
 test('builds failures from summary lines alone (--tb=no or a cut log)', () => {
   const log = [
     '=========================== short test summary info ============================',
