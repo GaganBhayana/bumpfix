@@ -101,6 +101,32 @@ test('keeps the import line as the location of a SyntaxError inside an installed
   assert.deepEqual([failure!.code, failure!.file, failure!.line, failure!.message], ['IndentationError', 'tests/test_a.py', 1, 'IndentationError: unexpected indent']);
 });
 
+test('reads upper-case continuation lines of a summary message as text, not outcomes', () => {
+  const failures = parse(
+    [
+      '=========================== short test summary info ============================',
+      'FAILED tests/test_db.py::test_query - psycopg.errors.UndefinedColumn: column "x" does not exist',
+      'LINE 1: SELECT x FROM t',
+      '               ^',
+      'RERUN tests/test_db.py::test_query',
+      'FAILED tests/test_http.py::test_get - requests.exceptions.HTTPError: 404 Client Error',
+      'HTTP status 404 for url https://api.example.test/a',
+      'SKIPPED [1] tests/test_http.py:9: needs network',
+      'FLAKY tests/test_http.py::test_put',
+      'FAILED tests/test_http.py::test_post - TypeError: bad',
+      '3 failed, 1 skipped, 1 rerun in 0.41s',
+    ].join('\n'),
+  );
+  assert.deepEqual(
+    failures.map((f) => [f.test, f.message]),
+    [
+      ['test_query', 'psycopg.errors.UndefinedColumn: column "x" does not exist\nLINE 1: SELECT x FROM t\n               ^'],
+      ['test_get', 'requests.exceptions.HTTPError: 404 Client Error\nHTTP status 404 for url https://api.example.test/a'],
+      ['test_post', 'TypeError: bad'],
+    ],
+  );
+});
+
 test('keeps reading the short summary after a multi-line message (CI or -vv)', () => {
   const summary = [
     '=========================== short test summary info ============================',

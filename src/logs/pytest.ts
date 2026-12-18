@@ -71,7 +71,10 @@ export const MAX_PYTEST_MESSAGE_LENGTH = 4096;
 // length. Separator lines, locations and native frames are read by hand for the same reason.
 const STATS = / in \d{1,9}(?:\.\d{1,9})?s\b/; // `= 1 failed, 2 passed in 0.12s =`
 const SUMMARY = /^(FAILED|ERROR) (\S.*)$/;
-const OUTCOME = /^[A-Z]{4,10} /; // PASSED, SKIPPED, XFAIL, XPASS … in the short summary
+const OUTCOME = /^[A-Z]{4,10} /; // any outcome word, from pytest or a plugin
+// The outcomes pytest and pytest-rerunfailures print; checked while a message may continue, where
+// `LINE 1: SELECT …` or `HTTP status 404 …` is text, not an outcome.
+const KNOWN_OUTCOME = /^(?:PASSED|SKIPPED|XFAIL|XPASS|RERUN) /;
 // `-q` ends with an unadorned `2 failed, 1 passed in 65.43s (0:01:05)`.
 const QUIET_STATS = /^(?:no tests ran|\d{1,9} [a-z]{1,12}(?:, \d{1,9} [a-z]{1,12}){0,15}) in \d{1,9}(?:\.\d{1,9})?s(?: \(\d{1,4}(?::\d{2}){1,2}\))?$/;
 const ENTRY_SEPARATOR = /^_(?: _)+$/;
@@ -146,7 +149,8 @@ export function parsePytestLog(text: string, options: PytestLogOptions = {}): Pa
         more = entry.message[0] === '' ? null : entry;
         continue;
       }
-      if (OUTCOME.test(line)) more = 'outcome';
+      const messageOpen = more !== null && more !== 'outcome';
+      if (KNOWN_OUTCOME.test(line) || (!messageOpen && OUTCOME.test(line))) more = 'outcome';
       else if (line.startsWith('!') && sepTitle(line, '!') !== null) more = null; // `!!! Interrupted: … !!!`
       else if (QUIET_STATS.test(line) || line === TRACEBACK || line.startsWith(CONFTEST)) section = null;
       else if (more !== null) {
