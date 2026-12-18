@@ -33,6 +33,13 @@ test('exports changelog section extraction', async () => {
   assert.equal(bumpfix.MAX_CHANGELOG_SECTIONS, 500);
 });
 
+test('exports the anti-cheat verifier', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.verifyFixDiff, 'function');
+  assert.equal(typeof bumpfix.parseUnifiedDiff, 'function');
+  assert.equal(bumpfix.DEFAULT_MAX_CHANGED_LINES, 300);
+});
+
 test('exports the tsc log parser', async () => {
   const bumpfix = await import('./index.ts');
   assert.equal(typeof bumpfix.parseTscLog, 'function');
