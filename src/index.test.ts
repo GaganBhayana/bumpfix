@@ -27,6 +27,12 @@ test('exports upgrade PR detection', async () => {
   assert.equal(typeof bumpfix.isManifestPath, 'function');
 });
 
+test('exports changelog section extraction', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.extractChangelogSections, 'function');
+  assert.equal(bumpfix.MAX_CHANGELOG_SECTIONS, 500);
+});
+
 test('exports the tsc log parser', async () => {
   const bumpfix = await import('./index.ts');
   assert.equal(typeof bumpfix.parseTscLog, 'function');

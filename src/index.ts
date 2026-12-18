@@ -6,6 +6,7 @@ export * from './version/pep440.ts';
 export * from './bump/npm.ts';
 export * from './bump/python.ts';
 export * from './bump/detect.ts';
+export * from './changelog/extract.ts';
 export * from './logs/tsc.ts';
 export * from './logs/jest.ts';
 export * from './logs/pytest.ts';
