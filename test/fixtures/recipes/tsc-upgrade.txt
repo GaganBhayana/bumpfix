@@ -1,0 +1,9 @@
+2026-12-17T09:12:01.1234567Z ##[group]Run npx tsc --noEmit
+2026-12-17T09:12:01.1234567Z npx tsc --noEmit
+2026-12-17T09:12:01.1234567Z ##[endgroup]
+2026-12-17T09:12:09.5550000Z app/dashboard/page.tsx(7,33): error TS2339: Property 'get' does not exist on type 'Promise<ReadonlyRequestCookies>'.
+2026-12-17T09:12:09.5550000Z app/api/me/route.ts(4,27): error TS2339: Property 'get' does not exist on type 'Promise<ReadonlyHeaders>'.
+2026-12-17T09:12:09.5550000Z components/Icon.tsx(3,41): error TS2503: Cannot find namespace 'JSX'.
+2026-12-17T09:12:09.5550000Z components/Modal.tsx(12,15): error TS2554: Expected 1 arguments, but got 0.
+2026-12-17T09:12:09.5550000Z lib/format.ts(9,3): error TS2322: Type 'string' is not assignable to type 'number'.
+2026-12-17T09:12:09.6660000Z ##[error]Process completed with exit code 2.

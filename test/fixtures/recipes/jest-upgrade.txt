@@ -1,0 +1,21 @@
+ FAIL  src/api.test.ts
+  ● api › calls the client
+
+    TypeError: expect(...).toBeCalledWith is not a function
+
+      10 |   await run();
+    > 11 |   expect(client.get).toBeCalledWith('/users');
+         |                      ^
+
+      at Object.<anonymous> (src/api.test.ts:11:22)
+
+ FAIL  src/id.test.ts
+  ● Test suite failed to run
+
+    Cannot find module 'uuid/v4' from 'src/id.ts'
+
+      at Resolver._throwModNotFoundError (node_modules/jest-resolve/build/resolver.js:427:11)
+      at Object.<anonymous> (src/id.ts:1:1)
+
+Test Suites: 2 failed, 2 total
+Tests:       1 failed, 1 total

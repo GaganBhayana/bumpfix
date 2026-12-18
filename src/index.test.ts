@@ -44,3 +44,10 @@ test('exports the Jest and Vitest log parser', async () => {
   assert.equal(typeof bumpfix.parseJestLog, 'function');
   assert.equal(bumpfix.MAX_TEST_FAILURES, 1000);
 });
+
+test('exports the recipe schema and matcher', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.validateRecipe, 'function');
+  assert.equal(typeof bumpfix.parseRecipeJson, 'function');
+  assert.equal(typeof bumpfix.matchRecipes, 'function');
+});
