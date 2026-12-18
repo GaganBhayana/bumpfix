@@ -1,0 +1,18 @@
+{
+  "id": "jest-29-to-30-removed-matcher-aliases",
+  "title": "Jest 30: replace removed matcher aliases",
+  "package": "jest",
+  "from": ">=29 <30",
+  "to": ">=30 <31",
+  "symptoms": [
+    { "pattern": "toBeCalledWith is not a function", "code": "TypeError", "tool": "jest" },
+    { "pattern": "toBeCalled is not a function", "code": "TypeError", "tool": "jest" },
+    { "pattern": "toThrowError is not a function", "code": "TypeError", "tool": "jest" }
+  ],
+  "fix": {
+    "kind": "instructions",
+    "text": "Jest 30 removed the matcher aliases. Rename them to the canonical matchers: toBeCalled to toHaveBeenCalled, toBeCalledTimes to toHaveBeenCalledTimes, toBeCalledWith to toHaveBeenCalledWith, lastCalledWith to toHaveBeenLastCalledWith, nthCalledWith to toHaveBeenNthCalledWith, toReturn to toHaveReturned, toReturnTimes to toHaveReturnedTimes, toReturnWith to toHaveReturnedWith, lastReturnedWith to toHaveLastReturnedWith, nthReturnedWith to toHaveNthReturnedWith and toThrowError to toThrow."
+  },
+  "evidence": [],
+  "docs": ["https://jestjs.io/docs/upgrading-to-jest30"]
+}

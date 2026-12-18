@@ -1,0 +1,17 @@
+{
+  "id": "next-14-to-15-async-request-apis",
+  "title": "Next.js 15: await cookies(), headers() and draftMode()",
+  "package": "next",
+  "from": ">=14 <15",
+  "to": ">=15 <16",
+  "symptoms": [
+    { "pattern": "does not exist on type 'Promise<ReadonlyRequestCookies>'", "code": "TS2339", "tool": "tsc" },
+    { "pattern": "does not exist on type 'Promise<ReadonlyHeaders>'", "code": "TS2339", "tool": "tsc" }
+  ],
+  "fix": {
+    "kind": "instructions",
+    "text": "Next.js 15 made cookies(), headers() and draftMode() from next/headers asynchronous. Await the call before using it (const cookieStore = await cookies()), and make the enclosing server component, route handler or server action async. Next.js ships a codemod for this: npx @next/codemod@canary next-async-request-api ."
+  },
+  "evidence": [],
+  "docs": ["https://nextjs.org/docs/app/building-your-application/upgrading/version-15"]
+}

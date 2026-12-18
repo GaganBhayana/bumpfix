@@ -1,0 +1,16 @@
+{
+  "id": "types-react-18-to-19-useref-argument",
+  "title": "React 19 types: useRef needs an initial value",
+  "package": "@types/react",
+  "from": ">=18 <19",
+  "to": ">=19 <20",
+  "symptoms": [
+    { "pattern": "Expected 1 arguments, but got 0.", "code": "TS2554", "tool": "tsc" }
+  ],
+  "fix": {
+    "kind": "instructions",
+    "text": "@types/react 19 requires an argument for useRef. For each reported useRef() call, pass the initial value explicitly, usually useRef<T>(null) for element refs or useRef<T | undefined>(undefined) for mutable values. Only change calls whose reported line is a useRef call."
+  },
+  "evidence": [],
+  "docs": ["https://react.dev/blog/2024/04/25/react-19-upgrade-guide"]
+}
