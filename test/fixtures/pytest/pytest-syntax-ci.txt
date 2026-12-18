@@ -1,0 +1,80 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.1, pytest-9.1.1, pluggy-1.6.0
+rootdir: /home/runner/work/shop/shop
+configfile: pyproject.toml
+collected 1 item / 2 errors
+
+tests/test_inner.py F                                                    [100%]
+
+==================================== ERRORS ====================================
+___________________ ERROR collecting tests/test_libsyntax.py ___________________
+/opt/hostedtoolcache/Python/3.13.1/x64/lib/python3.13/site-packages/_pytest/python.py:508: in importtestmodule
+    mod = import_path(
+/opt/hostedtoolcache/Python/3.13.1/x64/lib/python3.13/site-packages/_pytest/pathlib.py:596: in import_path
+    importlib.import_module(module_name)
+/opt/hostedtoolcache/Python/3.13.1/x64/lib/python3.13/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1404: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1369: in _find_and_load
+    ???
+<frozen importlib._bootstrap>:1340: in _find_and_load_unlocked
+    ???
+<frozen importlib._bootstrap>:935: in _load_unlocked
+    ???
+/opt/hostedtoolcache/Python/3.13.1/x64/lib/python3.13/site-packages/_pytest/assertion/rewrite.py:188: in exec_module
+    exec(co, module.__dict__)
+tests/test_libsyntax.py:1: in <module>
+    import shop.badsyntax
+E     File "/home/runner/work/shop/shop/shop/badsyntax.py", line 1
+E       x = (
+E           ^
+E   SyntaxError: '(' was never closed
+____________________ ERROR collecting tests/test_syntax.py _____________________
+/opt/hostedtoolcache/Python/3.13.1/x64/lib/python3.13/site-packages/_pytest/python.py:508: in importtestmodule
+    mod = import_path(
+/opt/hostedtoolcache/Python/3.13.1/x64/lib/python3.13/site-packages/_pytest/pathlib.py:596: in import_path
+    importlib.import_module(module_name)
+/opt/hostedtoolcache/Python/3.13.1/x64/lib/python3.13/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1404: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1369: in _find_and_load
+    ???
+<frozen importlib._bootstrap>:1340: in _find_and_load_unlocked
+    ???
+<frozen importlib._bootstrap>:935: in _load_unlocked
+    ???
+/opt/hostedtoolcache/Python/3.13.1/x64/lib/python3.13/site-packages/_pytest/assertion/rewrite.py:179: in exec_module
+    source_stat, co = _rewrite_test(fn, self.config)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/hostedtoolcache/Python/3.13.1/x64/lib/python3.13/site-packages/_pytest/assertion/rewrite.py:348: in _rewrite_test
+    tree = ast.parse(source, filename=strfn)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/hostedtoolcache/Python/3.13.1/x64/lib/python3.13/ast.py:50: in parse
+    return compile(source, filename, mode, flags,
+E     File "/home/runner/work/shop/shop/tests/test_syntax.py", line 1
+E       def f(:
+E             ^
+E   SyntaxError: invalid syntax
+=================================== FAILURES ===================================
+___________________________________ test_lib ___________________________________
+
+    def test_lib():
+>       import shop.badsyntax
+E         File "/home/runner/work/shop/shop/shop/badsyntax.py", line 1
+E           x = (
+E               ^
+E       SyntaxError: '(' was never closed
+
+tests/test_inner.py:2: SyntaxError
+=========================== short test summary info ============================
+FAILED tests/test_inner.py::test_lib -   File "/home/runner/work/shop/shop/shop/badsyntax.py", line 1
+    x = (
+        ^
+SyntaxError: '(' was never closed
+ERROR tests/test_libsyntax.py
+ERROR tests/test_syntax.py
+========================= 1 failed, 2 errors in 0.12s ==========================
