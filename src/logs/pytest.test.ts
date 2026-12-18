@@ -72,6 +72,35 @@ test('reads a -q run with short tracebacks and CRLF line ends', () => {
   assert.ok(found.every((f) => !f.message.includes('\r')));
 });
 
+test('reads a SyntaxError printed as a frame, source and caret in E lines (real pytest 9 output)', () => {
+  const found = parse(fixture('pytest-syntax-ci.txt'));
+  assert.deepEqual(found.map(row), [
+    ['suite', 'SyntaxError', 'tests/test_libsyntax.py', null, 'shop/badsyntax.py', 1],
+    ['suite', 'SyntaxError', 'tests/test_syntax.py', null, 'tests/test_syntax.py', 1],
+    ['error', 'SyntaxError', 'tests/test_inner.py', 'test_lib', 'shop/badsyntax.py', 1],
+  ]);
+  assert.deepEqual(
+    found.map((f) => f.message),
+    ["SyntaxError: '(' was never closed", 'SyntaxError: invalid syntax', "SyntaxError: '(' was never closed"],
+  );
+});
+
+test('keeps the import line as the location of a SyntaxError inside an installed package', () => {
+  const log = failures([
+    [
+      '___________________________________ test_a ___________________________________',
+      'tests/test_a.py:1: in <module>',
+      '    import attrs',
+      'E     File "/home/runner/work/shop/shop/.venv/lib/python3.8/site-packages/attrs/_make.py", line 40',
+      'E       match kind:',
+      'E             ^',
+      'E   IndentationError: unexpected indent',
+    ],
+  ]);
+  const [failure] = parse(log);
+  assert.deepEqual([failure!.code, failure!.file, failure!.line, failure!.message], ['IndentationError', 'tests/test_a.py', 1, 'IndentationError: unexpected indent']);
+});
+
 test('builds failures from summary lines alone (--tb=no or a cut log)', () => {
   const log = [
     '=========================== short test summary info ============================',

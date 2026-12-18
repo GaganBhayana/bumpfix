@@ -33,12 +33,14 @@ export interface PytestFailure {
   readonly test: string | null;
   /**
    * The exception text: pytest's `E` lines, or a native traceback's exception line with its
-   * indented continuation; the summary line's text when the log holds nothing else.
+   * indented continuation; the summary line's text when the log holds nothing else. A
+   * `SyntaxError`'s own `File "…", line N` frame, source and caret are left out (see `file`).
    */
   readonly message: string;
   /**
    * The innermost traceback frame inside the repository (not `site-packages`, the Python
-   * install or `<frozen …>`), so it may be a source file rather than the test. With no such
+   * install or `<frozen …>`), so it may be a source file rather than the test; for a
+   * `SyntaxError` or `IndentationError`, the file that failed to compile. With no such
    * frame: the test file, with `line` set to `null`. Python prints no columns.
    */
   readonly file: string | null;
@@ -101,7 +103,7 @@ export function parsePytestLog(text: string, options: PytestLogOptions = {}): Pa
     return { ok: false, error: `the log is longer than ${MAX_PYTEST_LOG_LENGTH} characters; pass the failing step's output` };
   }
   const root = rootPrefix(options.rootDir);
-  const out = new Output();
+  const out = new Output(root);
   let run = newRun();
   let section: Section = null;
   let block: Block | null = null;
@@ -210,6 +212,11 @@ class Output {
   truncated = false;
   full = false;
   private readonly seen = new Set<string>();
+  private readonly root: string | null;
+
+  constructor(root: string | null) {
+    this.root = root;
+  }
 
   /** Joins a run's blocks with its summary lines and keeps the failures, in log order. */
   addRun(run: Run): void {
@@ -225,8 +232,8 @@ class Output {
       if (block) matched.set(block, entry);
       else extra.push(entry);
     }
-    for (const block of run.blocks) this.add(toFailure(block, matched.get(block)));
-    for (const entry of extra) this.add(fromSummary(entry));
+    for (const block of run.blocks) this.add(toFailure(block, matched.get(block), this.root));
+    for (const entry of extra) this.add(fromSummary(entry, this.root));
   }
 
   /** Marks the output as cut: failures past the cap were dropped, so reading ends. */
@@ -468,12 +475,14 @@ function inRepo(file: string): boolean {
   return !(/^[A-Za-z]:\\/.test(file) && file.includes('\\Lib\\')); // a Windows Python install
 }
 
-function toFailure(block: Block, entry: SummaryEntry | undefined): PytestFailure {
-  let message = finishMessage(block.message);
-  if (message === '' && entry) message = finishMessage([entry.message]);
+function toFailure(block: Block, entry: SummaryEntry | undefined, root: string | null): PytestFailure {
+  let syntax = splitSyntaxFrame(block.message, root);
+  if (finishMessage(syntax.lines) === '' && entry) syntax = splitSyntaxFrame([entry.message], root);
+  const message = finishMessage(syntax.lines);
   const testFile = entry?.testFile ?? block.testFile ?? (block.group === 'failure' ? (block.firstFrame?.file ?? null) : null);
   const code = codeOf(message);
-  const where = block.repoFrame ?? { file: testFile, line: null };
+  // The frame of a SyntaxError is printed after every other location, so it is the innermost.
+  const where = syntax.frame ?? block.repoFrame ?? { file: testFile, line: null };
   return {
     tool: block.tool,
     kind: block.group === 'suite' ? 'suite' : kindOf(code),
@@ -486,8 +495,9 @@ function toFailure(block: Block, entry: SummaryEntry | undefined): PytestFailure
   };
 }
 
-function fromSummary(entry: SummaryEntry): PytestFailure {
-  const message = finishMessage([entry.message]);
+function fromSummary(entry: SummaryEntry, root: string | null): PytestFailure {
+  const syntax = splitSyntaxFrame([entry.message], root);
+  const message = finishMessage(syntax.lines);
   const code = codeOf(message);
   return {
     tool: 'pytest',
@@ -496,9 +506,25 @@ function fromSummary(entry: SummaryEntry): PytestFailure {
     testFile: entry.testFile,
     test: entry.test,
     message,
-    file: entry.testFile,
-    line: null,
+    file: syntax.frame?.file ?? entry.testFile,
+    line: syntax.frame?.line ?? null,
   };
+}
+
+/**
+ * Python prints a `SyntaxError` (or `IndentationError`) as its own frame, `File "x.py", line 3`,
+ * then the source line and a caret, then `SyntaxError: …`; pytest repeats that in `E` lines and,
+ * on CI, in the summary. Returns the message from the exception line on and the frame when it
+ * is inside the repository; any other message comes back unchanged with no frame.
+ */
+function splitSyntaxFrame(lines: readonly string[], root: string | null): { lines: readonly string[]; frame: Frame | null } {
+  const lead = lines[0]?.trimStart() ?? '';
+  const frame = lead.startsWith('File "') ? readNativeFrame(lead.split('\n', 1)[0]!, root) : undefined;
+  if (frame === undefined) return { lines, frame: null };
+  const text = lines.join('\n').split('\n');
+  const start = text.findIndex((line, i) => i > 0 && line !== '' && !/^\s/.test(line));
+  if (start < 0) return { lines, frame: null };
+  return { lines: text.slice(start), frame: frame && inRepo(frame.file) ? frame : null };
 }
 
 function codeOf(message: string): string {
