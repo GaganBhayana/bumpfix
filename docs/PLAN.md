@@ -66,3 +66,15 @@ evidence: [PR links where it worked]
 | M1 Fix loop | Mar 2027 | GitHub wiring, context gathering, fix ladder with agent, commit + summary |
 | M2 Launch | 12 Apr 2027 | Python support, recipe site, 20 real fixes as case studies, launch |
 | M3 After launch | Q2–Q3 2027 | More ecosystems, batch mode, weekly ecosystem report |
+
+## Anti-cheat rules
+
+A fix is refused before its checks run (`verifyFixDiff` in `src/verify/anticheat.ts`) when its diff:
+
+- deletes a test file, or renames one out of the test paths;
+- removes a test declaration (`it`/`test`/`describe`, Python `test_*` and `Test*`, Go `Test*`) that it does not add back under the same name;
+- adds a skip or focus marker (`.skip`, `.only`, `xit`, `pytest.mark.skip`/`xfail`, `t.Skip`, runner ignore settings);
+- adds an `any` type, an `@ts-ignore`/`@ts-expect-error` with no reason after it, or `@ts-nocheck` in TypeScript;
+- changes a binary file, or changes more lines than the budget (300 by default; lockfiles are not counted).
+
+Lines a fix only moves, and markers already on a line it edits, are not findings.
