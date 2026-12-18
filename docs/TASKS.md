@@ -54,7 +54,7 @@ Status values: `todo`, `review (PR #n)`, `done (PR #n)`, `blocked: <reason>`. Si
 - Acceptance: tests for each error kind.
 
 ### BF-008 Changelog section extraction between versions
-- Status: todo
+- Status: review
 - Size: M
 - Depends on: BF-001
 - Goal: `src/changelog/extract.ts` takes a CHANGELOG.md text and returns sections for versions in `(from, to]`, recognising common heading styles (`## 2.0.0`, `## [2.0.0] - date`, `# v2.0.0`), and flags "breaking" items.
