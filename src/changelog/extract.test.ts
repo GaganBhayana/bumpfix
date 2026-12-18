@@ -54,6 +54,22 @@ test('reads a Keep a Changelog file, skipping [Unreleased]', () => {
   });
 });
 
+test('leaves an anchor line above the next heading out of the body', () => {
+  const text = [
+    '<a name="2.4.0"></a>',
+    '# [2.4.0](https://github.com/o/r/compare/v2.3.0...v2.4.0) (2024-03-01)',
+    '',
+    '* feat: other',
+    '',
+    '<a name="2.3.0"></a>',
+    '# [2.3.0](https://github.com/o/r/compare/v2.2.0...v2.3.0) (2024-02-01)',
+    '',
+    '* x',
+  ].join('\n');
+  const value = extract(text, '2.2.0', '2.4.0');
+  assert.deepEqual(value.sections.map((s) => [s.version, s.body]), [['2.4.0', '* feat: other'], ['2.3.0', '* x']]);
+});
+
 test('drops the link definitions at the end of the file from the last section', () => {
   const value = extract(fixture('keep-a-changelog.md'), '1.8.0', '1.9.0');
   assert.deepEqual(value.missing, ['from']);
@@ -96,6 +112,8 @@ test('recognises each heading style', () => {
     ['## Version 2.0.0', null],
     ['## release v2.0.0 — 2024-01-01', '2024-01-01'],
     ['## <a name="2.0.0"></a>2.0.0 (2024-01-01)', '2024-01-01'],
+    ['## <small>2.0.0 (2024-01-01)</small>', '2024-01-01'],
+    ['## <small>[2.0.0](https://github.com/o/r/compare/v1.0.0...v2.0.0) (2024-01-01)</small>', '2024-01-01'],
     ['## 2.0.0 ##', null],
     ['   ## 2.0.0', null],
     ['##\t2.0.0', null],

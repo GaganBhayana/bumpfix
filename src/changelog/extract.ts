@@ -61,6 +61,8 @@ const NOT_PARAGRAPH = /^(?: {4}|\t|[ ]{0,3}(?:>|<|[-*+](?:[ \t]|$)|\d{1,9}[.)](?
 const BOLD_LABEL = /^(\*\*|__)(.+?)\1:?$/;
 const LINK_REFERENCE = /^ {0,3}\[[^\]]{1,999}\]:[ \t]*\S/;
 const ANCHOR = /^<a\s[^<>]{0,1000}>\s{0,10}<\/a>\s*/i;
+const ANCHOR_LINE = /^ {0,3}<a\s[^<>]{0,1000}>\s{0,10}<\/a>\s*$/i;
+const SMALL_OPEN = /^<small>\s{0,10}/i; // conventional-changelog's patch headings: `<small>2.4.1 (date)</small>`
 const VERSION_START = /^(?:(?:version|release)\s{1,10})?(\[)?[vV]?(\d{1,20}\.\d{1,20}\.\d{1,20}(?:-[0-9A-Za-z.-]{1,256})?(?:\+[0-9A-Za-z.-]{1,256})?)/i;
 const AFTER_VERSION = /[\s(,;:/|\-–—]/;
 const DATE = /(?<!\d)(\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))(?!\d)/;
@@ -82,7 +84,8 @@ const BREAKING_MARKERS = [
  * (prereleases included, build metadata ignored). Version headings may be ATX (`#` to
  * `######`) or setext (`2.0.0` over `=====` or `-----`), at mixed levels, in the forms
  * `2.0.0`, `v2.0.0`, `[2.0.0] - 2024-01-01`, `[2.0.0](https://…) (2024-01-01)`, `[2.0.0][ref]`,
- * `2.0.0 (2024-01-01)` and `Version 2.0.0`, optionally after an `<a name>` anchor. Other
+ * `2.0.0 (2024-01-01)` and `Version 2.0.0`, optionally after an `<a name>` anchor or in
+ * conventional-changelog's `<small>` (`<small>2.0.1 (2024-01-01)</small>`). Other
  * headings (`[Unreleased]`, `Changelog`, `2.x`, `pkg@2.0.0`) are not versions; headings in
  * fenced code blocks and HTML comments are ignored. When a version appears twice, the first
  * heading wins. Breaking items are those under a sub-heading or bold label naming breaking
@@ -225,7 +228,7 @@ function makeHeading(index: number, level: number, text: string): Heading {
 
 /** Reads a version heading's text, or returns null when the heading does not start with a version. */
 function readVersionHeading(text: string): { version: SemVer; date: string | null } | null {
-  const rest = text.replace(ANCHOR, '');
+  const rest = text.replace(ANCHOR, '').replace(SMALL_OPEN, '');
   const m = VERSION_START.exec(rest);
   if (!m) return null;
   let pos = m[0].length;
@@ -256,15 +259,22 @@ function sectionEnd(headings: readonly Heading[], h: number, lineCount: number):
   return lineCount;
 }
 
-/** Joins a section's lines without blank lines at the ends; the file's last section drops trailing link definitions. */
+/**
+ * Joins a section's lines without blank lines at the ends, or an `<a name>` line left for the
+ * next heading; the file's last section also drops trailing link definitions.
+ */
 function sectionBody(lines: readonly string[], start: number, end: number, last: boolean): string {
   let first = start;
   let stop = end;
   while (first < stop && lines[first]!.trim() === '') first += 1;
-  while (stop > first && (lines[stop - 1]!.trim() === '' || (last && LINK_REFERENCE.test(lines[stop - 1]!)))) stop -= 1;
+  while (stop > first && droppedAtEnd(lines[stop - 1]!, last)) stop -= 1;
   let body = '';
   for (let i = first; i < stop && body.length <= MAX_SECTION_LENGTH; i++) body += (i === first ? '' : '\n') + lines[i];
   return cut(body, MAX_SECTION_LENGTH);
+}
+
+function droppedAtEnd(line: string, last: boolean): boolean {
+  return line.trim() === '' || ANCHOR_LINE.test(line) || (last && LINK_REFERENCE.test(line));
 }
 
 function isBreakingTitle(title: string): boolean {
