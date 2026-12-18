@@ -107,7 +107,7 @@ Tasks that need forge-core list it as an external dependency. BumpFix runs in th
 - Acceptance: tests with fake registry and GitHub responses for npm and PyPI packages, a monorepo tag scheme, no releases (changelog used), a non-GitHub repository (skipped with a reason) and an oversized release body.
 
 ### BF-015 Call-site finder for APIs named in diagnostics
-- Status: review
+- Status: review (PR #12)
 - Size: M
 - Depends on: BF-005, BF-006, BF-007
 - Goal: the lexical layer of the finder (split from BF-015b, as the whole is well over 400 lines). `src/context/lex.ts` splits JS/TS and Python source into tokens in linear time, dropping comments and keeping strings, template and regular expression literals whole so their text never reads as code. `src/context/imports.ts` reads from those tokens where watched packages are imported (through an injected package matcher, so subpaths like `pkg/sub`, `@scope/pkg/x` and `pkg.sub` count) and which local names they bind: ES imports (named, default, namespace, renamed, type-only, side-effect), `export … from`, `require` (plain, destructured, `.member`), TypeScript `import x = require()`, dynamic `import()`, Python `import x.y [as z]` and `from x import a as b` (parenthesised and star; relative imports skipped). Declaration tokens are marked so they are not later read as uses.
