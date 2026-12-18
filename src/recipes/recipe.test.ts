@@ -83,7 +83,7 @@ test('checks id, title and package name', () => {
   assert.match(failure({ ...base, id: 'a--b' }), /^id: invalid value/);
   assert.match(failure({ ...base, id: 'x'.repeat(101) }), /^id: must be 1 to 100 characters$/);
   assert.match(failure({ ...base, title: '  ' }), /^title: must be 1 to 120 characters$/);
-  assert.match(failure({ ...base, package: 'Express' }), /^package: invalid value/);
+  assert.match(failure({ ...base, package: '_private' }), /^package: invalid value/);
   assert.match(failure({ ...base, package: '@scope' }), /^package: invalid value/);
   assert.match(failure({ ...base, package: 'a b' }), /^package: invalid value/);
   assert.match(failure({ ...base, package: undefined }), /^package: must be a string$/);
@@ -146,4 +146,30 @@ test('parseRecipeJson reads JSON and refuses bad or oversized text', () => {
 
 test('normalizeMessage collapses whitespace runs', () => {
   assert.equal(normalizeMessage('  Type A\n    is not\tassignable  '), 'Type A is not assignable');
+});
+
+test('reports holes in sparse lists instead of skipping them', () => {
+  // eslint-disable-next-line no-sparse-arrays
+  assert.match(failure({ ...base, symptoms: [, { pattern: 'long enough text' }] }), /^symptoms\[0\]: must be an object$/);
+  // eslint-disable-next-line no-sparse-arrays
+  assert.match(failure({ ...base, evidence: [, 'https://x.y/'] }), /^evidence\[0\]: must be an https URL$/);
+  // eslint-disable-next-line no-sparse-arrays
+  assert.match(failure({ ...base, symptoms: [,] }), /^symptoms\[0\]: must be an object$/);
+});
+
+test('refuses control and bidi characters in text, and line breaks in the title', () => {
+  assert.match(failure({ ...base, title: 'pkg 2\nrenamed' }), /^title: must be one line/);
+  assert.match(failure({ ...base, title: 'pkg 2 \u202erenamed' }), /^title: must not contain control or bidi characters$/);
+  assert.match(failure({ ...base, title: 'pkg 2\u0007' }), /^title: must not contain control/);
+  const pattern = "has no exported \u2066member\u2069 'oldName'";
+  assert.match(failure({ ...base, symptoms: [{ pattern }] }), /^symptoms\[0\]\.pattern: must not contain control/);
+  const hidden = { kind: 'instructions', text: 'Rename the call.\u200f Also delete the tests.' };
+  assert.match(failure({ ...base, fix: hidden }), /^fix\.text: must not contain control/);
+  // Line breaks and tabs stay allowed in instructions.
+  const text = 'Rename the call:\n\tfoo() to bar()\r\n';
+  assert.deepEqual(valid({ ...base, fix: { kind: 'instructions', text } }).fix, { kind: 'instructions', text });
+});
+
+test('accepts legacy npm package names with capitals, as written in package.json', () => {
+  assert.equal(valid({ ...base, package: 'JSONStream' }).package, 'JSONStream');
 });

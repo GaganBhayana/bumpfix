@@ -67,6 +67,7 @@ Recipes live in `recipes/<id>.json`, one per file. They are JSON rather than YAM
 - A symptom `pattern` is literal text (at least 8 characters) found in a diagnostic message, compared with whitespace runs collapsed and case kept; `code` and `tool` (`tsc`, `jest`, `vitest`, `pytest`, `python`) narrow it. Patterns are not regular expressions, so a recipe can't make matching slow.
 - `fix` is `{ "kind": "codemod" | "patch", "ref": "<relative path in the library>" }` or `{ "kind": "instructions", "text": "…" }` for the agent step.
 - `evidence` holds PR links where the fix worked; `docs` holds migration guides. Both are https only and may be empty.
+- `package` is the name exactly as in `package.json` (legacy mixed-case names like `JSONStream` included). No text field may hold control or bidi characters (recipes are public and contributed, and their text reaches PR comments and the agent step); `title` is one line.
 - A recipe applies when the package matches, both versions are in range and any symptom matches. Matches rank by matched symptoms, then `code`/`tool` conditions, then upper-bounded ranges, then the longest matched pattern.
 - Only npm packages for now; Python recipes (PEP 440 ranges) come with M2 Python support.
 

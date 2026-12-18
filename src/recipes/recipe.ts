@@ -64,7 +64,11 @@ const MAX_NAME_LENGTH = 214;
 const MAX_REF_LENGTH = 200;
 const MAX_URL_LENGTH = 500;
 const ID_RE = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
-const NAME_RE = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
+// Capitals are allowed for legacy npm names such as `JSONStream`; matching is exact.
+const NAME_RE = /^(?:@[A-Za-z0-9~-][A-Za-z0-9._~-]*\/)?[A-Za-z0-9~-][A-Za-z0-9._~-]*$/;
+// C0 controls except tab and line breaks, DEL, C1 controls and the bidi controls.
+const HIDDEN_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+const LINE_BREAK_RE = /[\n\r\u2028\u2029]/;
 const CODE_RE = /^[A-Za-z][A-Za-z0-9_.]{0,99}$/;
 const REF_RE = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/;
 const RECIPE_KEYS = ['id', 'title', 'package', 'from', 'to', 'symptoms', 'fix', 'evidence', 'docs'];
@@ -99,11 +103,18 @@ class Issues {
       if (!allowed.includes(key)) this.add(path === '' ? quote(key) : `${path}.${quote(key)}`, 'unknown field');
     }
   }
+  /** Reads a non-blank string of at most `max` characters without control or bidi characters. */
   text(value: unknown, path: string, max: number, re?: RegExp): string | undefined {
     if (typeof value !== 'string') return void this.add(path, 'must be a string');
     if (value.trim() === '' || value.length > max) return void this.add(path, `must be 1 to ${max} characters`);
+    if (HIDDEN_RE.test(value)) return void this.add(path, 'must not contain control or bidi characters');
     if (re !== undefined && !re.test(value)) return void this.add(path, `invalid value ${quote(value)}`);
     return value;
+  }
+  /** Like {@link Issues.text}, and also without line breaks. */
+  line(value: unknown, path: string, max: number): string | undefined {
+    if (typeof value === 'string' && LINE_BREAK_RE.test(value)) return void this.add(path, 'must be one line');
+    return this.text(value, path, max);
   }
   range(value: unknown, path: string): string | undefined {
     const text = this.text(value, path, 256);
@@ -119,10 +130,12 @@ class Issues {
       return [];
     }
     const links: string[] = [];
-    value.forEach((link, i) => {
+    // Index loop, not forEach: holes in a sparse list must be reported, not skipped.
+    for (let i = 0; i < value.length; i++) {
+      const link: unknown = value[i];
       if (isHttpsUrl(link)) links.push(link);
       else this.add(`${path}[${i}]`, 'must be an https URL');
-    });
+    }
     return links;
   }
 }
@@ -166,14 +179,16 @@ function readSymptoms(value: unknown, issues: Issues): RecipeSymptom[] {
     issues.add('symptoms', `must be a list of 1 to ${MAX_SYMPTOMS} symptoms`);
     return [];
   }
-  return value.flatMap((item, i) => readSymptom(item, `symptoms[${i}]`, issues) ?? []);
+  // Array.from turns holes in a sparse list into undefined, which is then reported.
+  return Array.from(value as unknown[]).flatMap((item, i) => readSymptom(item, `symptoms[${i}]`, issues) ?? []);
 }
 
 /**
  * Checks that a value (such as parsed recipe JSON) is a valid {@link Recipe}: known fields
- * only, a lower-case id, an npm package name, `from`/`to` ranges the semver parser accepts,
- * 1 to {@link MAX_SYMPTOMS} symptoms, a relative `fix.ref` without `.`/`..` segments and
- * https links. `evidence` and `docs` may be left out. On failure the error lists every
+ * only, a lower-case id, a one-line title, an npm package name, `from`/`to` ranges the semver
+ * parser accepts, 1 to {@link MAX_SYMPTOMS} symptoms, a relative `fix.ref` without `.`/`..`
+ * segments and https links. No text may hold control or bidi characters (tabs and line breaks
+ * are allowed except in the title); holes in lists are reported. `evidence` and `docs` may be left out. On failure the error lists every
  * problem as `path: problem`, separated by `; `.
  */
 export function validateRecipe(value: unknown): ParseResult<Recipe> {
@@ -181,7 +196,7 @@ export function validateRecipe(value: unknown): ParseResult<Recipe> {
   const issues = new Issues();
   issues.unknownKeys(value, RECIPE_KEYS, '');
   const id = issues.text(value.id, 'id', MAX_ID_LENGTH, ID_RE);
-  const title = issues.text(value.title, 'title', MAX_TITLE_LENGTH);
+  const title = issues.line(value.title, 'title', MAX_TITLE_LENGTH);
   const pkg = issues.text(value.package, 'package', MAX_NAME_LENGTH, NAME_RE);
   const from = issues.range(value.from, 'from');
   const to = issues.range(value.to, 'to');
