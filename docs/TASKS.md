@@ -107,11 +107,18 @@ Tasks that need forge-core list it as an external dependency. BumpFix runs in th
 - Acceptance: tests with fake registry and GitHub responses for npm and PyPI packages, a monorepo tag scheme, no releases (changelog used), a non-GitHub repository (skipped with a reason) and an oversized release body.
 
 ### BF-015 Call-site finder for APIs named in diagnostics
-- Status: todo
+- Status: review (PR #12)
 - Size: M
 - Depends on: BF-005, BF-006, BF-007
-- Goal: `src/context/callsites.ts` takes diagnostics, the bumped package names and a read-only view of the repository (`list()` and `read(path)`, injected) and returns where the package is imported in JS/TS and Python files and the call sites (file, line, short snippet) of identifiers named in the diagnostics, including renamed imports (`import { a as b }`, `from x import a as b`). Lexical, linear, skips `node_modules`, vendored and generated paths, and caps files read and results.
-- Acceptance: tests on small fixture trees for named, default, namespace and renamed imports, Python `import x.y as z`, an identifier only in a comment (not a call site), and the caps.
+- Goal: the lexical layer of the finder (split from BF-015b, as the whole is well over 400 lines). `src/context/lex.ts` splits JS/TS and Python source into tokens in linear time, dropping comments and keeping strings, template and regular expression literals whole so their text never reads as code. `src/context/imports.ts` reads from those tokens where watched packages are imported (through an injected package matcher, so subpaths like `pkg/sub`, `@scope/pkg/x` and `pkg.sub` count) and which local names they bind: ES imports (named, default, namespace, renamed, type-only, side-effect), `export … from`, `require` (plain, destructured, `.member`), TypeScript `import x = require()`, dynamic `import()`, Python `import x.y [as z]` and `from x import a as b` (parenthesised and star; relative imports skipped). Declaration tokens are marked so they are not later read as uses.
+- Acceptance: tests for named, default, namespace and renamed imports, the require, dynamic and `export … from` forms, Python `import x.y as z` and `from x import a as b`, imports and identifiers only in comments or strings (not read), and large or pathological input staying linear.
+
+### BF-015b Call sites from diagnostics over a repository view
+- Status: todo
+- Size: M
+- Depends on: BF-015
+- Goal: `src/context/callsites.ts` takes diagnostics, the bumped package names and a read-only view of the repository (`list()` and `read(path)`, injected, possibly async) and returns where the packages are imported in JS/TS and Python files (through BF-015) and the call sites (file, line, short snippet) of identifiers named in the diagnostics: uses of imported names including renamed ones (a use of `b` from `import { a as b }` or `from x import a as b` refers to `a`), namespace and module members (`ns.a`, `z.a`) and property accesses `.a` in files that import the package. Diagnostics name identifiers only in message text, so names come from quoted identifiers and phrases such as `x is not a function`. Skips `node_modules`, vendored and generated paths, reads files named in diagnostics first, caps files read, text scanned per file and results, and reports unreadable, truncated and unread counts instead of throwing. Snippets are one short line without control or bidi characters, since they reach PR comments. A draft is on branch `claude/bf-015b-callsite-finder`.
+- Acceptance: tests on small fixture trees for named, default, namespace and renamed imports, Python `import x.y as z`, an identifier only in a comment (not a call site), the caps and a failing `read`.
 
 ### BF-016 Fix ladder: recipes and codemods with a verification loop
 - Status: todo
@@ -123,7 +130,7 @@ Tasks that need forge-core list it as an external dependency. BumpFix runs in th
 ### BF-016b Agent step in the fix ladder
 - Status: todo
 - Size: M
-- Depends on: BF-013, BF-014, BF-015, BF-016; external: a forge-core release with FC-024 (structured JSON output)
+- Depends on: BF-013, BF-014, BF-015b, BF-016; external: a forge-core release with FC-024 (structured JSON output)
 - Goal: the ladder's last step asks a model, through forge-core's budget ledger (default $1 per PR) and injection guard, for a patch limited to files named in the diagnostics. The prompt holds the diagnostics, changelog sections and call sites, all wrapped as untrusted data. The answer is JSON `{ edits: [{ path, find, replace }], explanation }`, validated; an edit outside the allowed files, a `find` that does not match exactly once, or a patch that fails anti-cheat is refused without retrying the same edit. Verified like the other steps.
 - Acceptance: tests with forge-core's fake provider for a valid fix, an edit outside the allowed files, an ambiguous `find`, an anti-cheat rejection, the budget refused before a call and invalid JSON.
 
