@@ -43,6 +43,8 @@ upgrade PR + red CI ─► detect bump ─► parse CI log ─► gather context
 
 Pure logic (`src/bump/`, `src/logs/`, `src/changelog/`, `src/recipes/`, `src/verify/`) is unit-tested offline; I/O runs on forge-core.
 
+Call sites of APIs named in errors are found lexically, not with a parser, so no runtime dependency is needed: `src/context/lex.ts` tokenises JS/TS and Python in linear time, dropping comments and keeping string, template and regular expression literals whole, and `src/context/imports.ts` reads the imports of the bumped packages and the local names they bind from those tokens. Scopes and shadowing are not tracked.
+
 ## Recipe format
 
 Recipes live in `recipes/<id>.json`, one per file. They are JSON rather than YAML so they load with `JSON.parse` and no runtime dependency; `src/recipes/recipe.ts` validates them and `src/recipes/match.ts` matches them.
