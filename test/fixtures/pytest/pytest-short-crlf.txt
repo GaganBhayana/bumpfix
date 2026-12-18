@@ -1,0 +1,45 @@
+$ pytest -q --tb=short --continue-on-collection-errors
+..F.F.                                                                   [100%]
+==================================== ERRORS ====================================
+_____________________ ERROR collecting tests/test_settings.py _____________________
+tests/test_settings.py:3: in <module>
+    from app.settings import Settings
+app/settings.py:1: in <module>
+    from pydantic import BaseSettings
+.venv/lib/python3.12/site-packages/pydantic/__init__.py:426: in __getattr__
+    return _getattr_migration(attr_name)
+.venv/lib/python3.12/site-packages/pydantic/_migration.py:296: in wrapper
+    raise PydanticImportError(
+E   pydantic.errors.PydanticImportError: `BaseSettings` has been moved to the `pydantic-settings` package. See https://docs.pydantic.dev/2.10/migration/#basesettings-has-moved-to-pydantic-settings for more details.
+E   
+E   For further information visit https://errors.pydantic.dev/2.10/u/import-error
+______________________ ERROR collecting tests/test_views.py ______________________
+ImportError while importing test module '/builds/acme/app/tests/test_views.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+tests/test_views.py:2: in <module>
+    from app.views import index
+app/views.py:5: in <module>
+    from werkzeug.urls import url_quote
+E   ImportError: cannot import name 'url_quote' from 'werkzeug.urls' (/builds/acme/app/.venv/lib/python3.12/site-packages/werkzeug/urls.py)
+=================================== FAILURES ===================================
+__________________________ test_parse[list[int]-None] __________________________
+tests/test_schema.py:31: in test_parse
+    assert parse_type(hint) is expected
+app/schema.py:12: in parse_type
+    return typing._eval_type(hint, globals(), locals())
+E   TypeError: _eval_type() missing 1 required positional argument: 'type_params'
+____________________________ TestJobs.test_retry _____________________________
+tests/test_jobs.py:14: in test_retry
+    with pytest.raises(MaxRetryError):
+E   Failed: DID NOT RAISE <class 'urllib3.exceptions.MaxRetryError'>
+=========================== short test summary info ============================
+ERROR tests/test_settings.py - pydantic.errors.PydanticImportError: `BaseSettings` has been moved to the `pydan...
+ERROR tests/test_views.py
+FAILED tests/test_schema.py::test_parse[list[int]-None] - TypeError: _eval_type() missing 1 required positional ...
+FAILED tests/test_jobs.py::TestJobs::test_retry - Failed: DID NOT RAISE <class 'urllib3.exceptions.MaxRetryError'>
+2 failed, 4 passed, 2 errors in 0.41s
+Cleaning up project directory and file based variables
+ERROR: Job failed: exit code 1

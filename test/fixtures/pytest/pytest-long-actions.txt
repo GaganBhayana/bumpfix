@@ -1,0 +1,115 @@
+2026-12-18T05:01:10.0000001Z ##[group]Run pytest -rA --continue-on-collection-errors
+2026-12-18T05:01:10.0000002Z pytest -rA --continue-on-collection-errors
+2026-12-18T05:01:10.0000003Z shell: /usr/bin/bash -e {0}
+2026-12-18T05:01:10.0000004Z env:
+2026-12-18T05:01:10.0000005Z   FORCE_COLOR: 1
+2026-12-18T05:01:10.0000006Z ##[endgroup]
+2026-12-18T05:01:10.0000007Z [1m============================= test session starts ==============================[0m
+2026-12-18T05:01:10.0000008Z platform linux -- Python 3.12.8, pytest-8.3.4, pluggy-1.5.0
+2026-12-18T05:01:10.0000009Z rootdir: /home/runner/work/shop/shop
+2026-12-18T05:01:10.0000010Z configfile: pyproject.toml
+2026-12-18T05:01:10.0000011Z plugins: anyio-4.7.0, cov-6.0.0
+2026-12-18T05:01:10.0000012Z collected 7 items / 1 error
+2026-12-18T05:01:10.0000013Z 
+2026-12-18T05:01:10.0000014Z tests/test_auth.py [31mF[0m[32m.[0m[31m                                                   [ 28%][0m
+2026-12-18T05:01:10.0000015Z tests/test_cart.py [32m.[0m[31mF[0m[31mE[0m[31m                                                  [ 71%][0m
+2026-12-18T05:01:10.0000016Z tests/test_images.py [31mF[0m[32m.[0m[31m                                                 [100%][0m
+2026-12-18T05:01:10.0000017Z 
+2026-12-18T05:01:10.0000018Z ==================================== ERRORS ====================================
+2026-12-18T05:01:10.0000019Z [31m[1m_____________________ ERROR collecting tests/test_client.py _____________________[0m
+2026-12-18T05:01:10.0000020Z [1m[31mImportError while importing test module '/home/runner/work/shop/shop/tests/test_client.py'.
+2026-12-18T05:01:10.0000021Z Hint: make sure your test modules/packages have valid Python names.
+2026-12-18T05:01:10.0000022Z Traceback:[0m
+2026-12-18T05:01:10.0000023Z [1m[31m../../../../../opt/hostedtoolcache/Python/3.12.8/x64/lib/python3.12/importlib/__init__.py[0m:90: in import_module
+2026-12-18T05:01:10.0000024Z     [94mreturn[39;49;00m _bootstrap._gcd_import(name[level:], package, level)[90m[39;49;00m
+2026-12-18T05:01:10.0000025Z [1m[31mtests/test_client.py[0m:4: in <module>
+2026-12-18T05:01:10.0000026Z     [94mfrom[39;49;00m [04m[96mshop[39;49;00m[04m[96m.[39;49;00m[04m[96mclient[39;49;00m [94mimport[39;49;00m ShopClient[90m[39;49;00m
+2026-12-18T05:01:10.0000027Z [1m[31mshop/client.py[0m:3: in <module>
+2026-12-18T05:01:10.0000028Z     [94mfrom[39;49;00m [04m[96mrequests[39;49;00m[04m[96m.[39;49;00m[04m[96mpackages[39;49;00m [94mimport[39;49;00m urllib3[90m[39;49;00m
+2026-12-18T05:01:10.0000029Z [1m[31mE   ModuleNotFoundError: No module named 'requests.packages'[0m
+2026-12-18T05:01:10.0000030Z [31m[1m_______________________ ERROR at setup of test_checkout ________________________[0m
+2026-12-18T05:01:10.0000031Z 
+2026-12-18T05:01:10.0000032Z     [0m[37m@pytest[39;49;00m.fixture[90m[39;49;00m
+2026-12-18T05:01:10.0000033Z     [94mdef[39;49;00m [92mhttp[39;49;00m():[90m[39;49;00m
+2026-12-18T05:01:10.0000034Z >       [94mreturn[39;49;00m httpx.Client(base_url=[33m"[39;49;00m[33mhttps://api.test[39;49;00m[33m"[39;49;00m, proxies=[33m"[39;49;00m[33mhttp://proxy:3128[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+2026-12-18T05:01:10.0000035Z [1m[31mE       TypeError: Client.__init__() got an unexpected keyword argument 'proxies'[0m
+2026-12-18T05:01:10.0000036Z 
+2026-12-18T05:01:10.0000037Z [1m[31mtests/conftest.py[0m:9: TypeError
+2026-12-18T05:01:10.0000038Z =================================== FAILURES ===================================
+2026-12-18T05:01:10.0000039Z [31m[1m__________________ TestAuth.test_decode[expired::token-HS256] ___________________[0m
+2026-12-18T05:01:10.0000040Z 
+2026-12-18T05:01:10.0000041Z self = <tests.test_auth.TestAuth object at 0x7f3a2c1d6a10>
+2026-12-18T05:01:10.0000042Z token = 'eyJhbGciOiJIUzI1NiJ9.e30.sig', alg = 'HS256'
+2026-12-18T05:01:10.0000043Z 
+2026-12-18T05:01:10.0000044Z     [0m[37m@pytest[39;49;00m.mark.parametrize([33m"[39;49;00m[33mtoken,alg[39;49;00m[33m"[39;49;00m, CASES, ids=[[33m"[39;49;00m[33mexpired::token-HS256[39;49;00m[33m"[39;49;00m])[90m[39;49;00m
+2026-12-18T05:01:10.0000045Z     [94mdef[39;49;00m [92mtest_decode[39;49;00m([96mself[39;49;00m, token, alg):[90m[39;49;00m
+2026-12-18T05:01:10.0000046Z >       claims = decode_token(token, alg)[90m[39;49;00m
+2026-12-18T05:01:10.0000047Z 
+2026-12-18T05:01:10.0000048Z [1m[31mtests/test_auth.py[0m:18: 
+2026-12-18T05:01:10.0000049Z _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+2026-12-18T05:01:10.0000050Z 
+2026-12-18T05:01:10.0000051Z token = 'eyJhbGciOiJIUzI1NiJ9.e30.sig', alg = 'HS256'
+2026-12-18T05:01:10.0000052Z 
+2026-12-18T05:01:10.0000053Z     [0m[94mdef[39;49;00m [92mdecode_token[39;49;00m(token, alg):[90m[39;49;00m
+2026-12-18T05:01:10.0000054Z >       [94mreturn[39;49;00m jwt.decode(token, SECRET, algorithms=[alg], verify=[94mFalse[39;49;00m)[90m[39;49;00m
+2026-12-18T05:01:10.0000055Z [1m[31mE       TypeError: decode() got an unexpected keyword argument 'verify'[0m
+2026-12-18T05:01:10.0000056Z 
+2026-12-18T05:01:10.0000057Z [1m[31mshop/auth.py[0m:11: TypeError
+2026-12-18T05:01:10.0000058Z [31m[1m__________________________________ test_total __________________________________[0m
+2026-12-18T05:01:10.0000059Z 
+2026-12-18T05:01:10.0000060Z     [0m[94mdef[39;49;00m [92mtest_total[39;49;00m():[90m[39;49;00m
+2026-12-18T05:01:10.0000061Z         cart = Cart([Item([33m"[39;49;00m[33mpen[39;49;00m[33m"[39;49;00m, [94m2.5[39;49;00m), Item([33m"[39;49;00m[33mink[39;49;00m[33m"[39;49;00m, [94m1.25[39;49;00m)])[90m[39;49;00m
+2026-12-18T05:01:10.0000062Z >       [94massert[39;49;00m cart.total() == [94m3.75[39;49;00m[90m[39;49;00m
+2026-12-18T05:01:10.0000063Z [1m[31mE       assert 3.7 == 3.75[0m
+2026-12-18T05:01:10.0000064Z [1m[31mE        +  where 3.7 = total()[0m
+2026-12-18T05:01:10.0000065Z [1m[31mE        +    where total = <shop.cart.Cart object at 0x7f3a2c1d5e50>.total[0m
+2026-12-18T05:01:10.0000066Z 
+2026-12-18T05:01:10.0000067Z [1m[31mtests/test_cart.py[0m:14: AssertionError
+2026-12-18T05:01:10.0000068Z [31m[1m____________________________ test_resize_thumbnail _____________________________[0m
+2026-12-18T05:01:10.0000069Z 
+2026-12-18T05:01:10.0000070Z     [0m[94mdef[39;49;00m [92mtest_resize_thumbnail[39;49;00m():[90m[39;49;00m
+2026-12-18T05:01:10.0000071Z >       thumb = make_thumbnail(load([33m"[39;49;00m[33mcat.png[39;49;00m[33m"[39;49;00m), [94m64[39;49;00m)[90m[39;49;00m
+2026-12-18T05:01:10.0000072Z 
+2026-12-18T05:01:10.0000073Z [1m[31mtests/test_images.py[0m:9: 
+2026-12-18T05:01:10.0000074Z _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+2026-12-18T05:01:10.0000075Z [1m[31mshop/images.py[0m:22: in make_thumbnail
+2026-12-18T05:01:10.0000076Z     [94mreturn[39;49;00m augment(image).astype(np.float)[90m[39;49;00m
+2026-12-18T05:01:10.0000077Z _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+2026-12-18T05:01:10.0000078Z 
+2026-12-18T05:01:10.0000079Z attr = 'float'
+2026-12-18T05:01:10.0000080Z 
+2026-12-18T05:01:10.0000081Z     [0m[94mdef[39;49;00m [92m__getattr__[39;49;00m(attr):[90m[39;49;00m
+2026-12-18T05:01:10.0000082Z         [90m# Warn for expired attributes[39;49;00m[90m[39;49;00m
+2026-12-18T05:01:10.0000083Z         [94mimport[39;49;00m [04m[96mwarnings[39;49;00m[90m[39;49;00m
+2026-12-18T05:01:10.0000084Z     [90m[39;49;00m
+2026-12-18T05:01:10.0000085Z         [94mif[39;49;00m attr [95min[39;49;00m __former_attrs__:[90m[39;49;00m
+2026-12-18T05:01:10.0000086Z >           [94mraise[39;49;00m [96mAttributeError[39;49;00m(__former_attrs__[attr])[90m[39;49;00m
+2026-12-18T05:01:10.0000087Z [1m[31mE           AttributeError: module 'numpy' has no attribute 'float'.[0m
+2026-12-18T05:01:10.0000088Z [1m[31mE           `np.float` was a deprecated alias for the builtin `float`. To avoid this error in existing code, use `float` by itself. Doing this will not modify any behavior and is safe. If you specifically wanted the numpy scalar type, use `np.float64` here.[0m
+2026-12-18T05:01:10.0000089Z [1m[31mE           The aliases was originally deprecated in NumPy 1.20; for more details and guidance see the original release note at:[0m
+2026-12-18T05:01:10.0000090Z [1m[31mE               https://numpy.org/devdocs/release/1.20.0-notes.html#deprecations[0m
+2026-12-18T05:01:10.0000091Z 
+2026-12-18T05:01:10.0000092Z [1m[31m.venv/lib/python3.12/site-packages/numpy/__init__.py[0m:394: AttributeError
+2026-12-18T05:01:10.0000093Z ----------------------------- Captured stdout call -----------------------------
+2026-12-18T05:01:10.0000094Z loading cat.png
+2026-12-18T05:01:10.0000095Z tests/fixtures.py:1: in fake_frame
+2026-12-18T05:01:10.0000096Z E   ValueError: printed by the test, not raised
+2026-12-18T05:01:10.0000097Z ==================================== PASSES ====================================
+2026-12-18T05:01:10.0000098Z [32m[1m_________________________________ test_encode __________________________________[0m
+2026-12-18T05:01:10.0000099Z ----------------------------- Captured log call --------------------------------
+2026-12-18T05:01:11.0000100Z ERROR    shop.auth:auth.py:30 refresh failed
+2026-12-18T05:01:11.0000101Z Traceback (most recent call last):
+2026-12-18T05:01:11.0000102Z   File "/home/runner/work/shop/shop/shop/auth.py", line 28, in refresh
+2026-12-18T05:01:11.0000103Z     raise TimeoutError("slow")
+2026-12-18T05:01:11.0000104Z TimeoutError: slow
+2026-12-18T05:01:11.0000105Z [36m[1m=========================== short test summary info ============================[0m
+2026-12-18T05:01:11.0000106Z [32mPASSED[0m tests/test_auth.py::[1mTestAuth::test_encode[0m
+2026-12-18T05:01:11.0000107Z [32mPASSED[0m tests/test_cart.py::[1mtest_empty[0m
+2026-12-18T05:01:11.0000108Z [32mPASSED[0m tests/test_images.py::[1mtest_load[0m
+2026-12-18T05:01:11.0000109Z [31mERROR[0m tests/test_client.py - ModuleNotFoundError: No module named 'requests.packages'
+2026-12-18T05:01:11.0000110Z [31mERROR[0m tests/test_cart.py::[1mtest_checkout[0m - TypeError: Client.__init__() got an unexpected keyword argument 'proxies'
+2026-12-18T05:01:11.0000111Z [31mFAILED[0m tests/test_auth.py::[1mTestAuth::test_decode[expired::token-HS256][0m - TypeError: decode() got an unexpected keyword argument 'verify'
+2026-12-18T05:01:11.0000112Z [31mFAILED[0m tests/test_cart.py::[1mtest_total[0m - assert 3.7 == 3.75
+2026-12-18T05:01:11.0000113Z [31mFAILED[0m tests/test_images.py::[1mtest_resize_thumbnail[0m - AttributeError: module 'numpy' has no attribute 'float'.
+2026-12-18T05:01:11.0000114Z [31m============== [31m[1m3 failed[0m, [32m3 passed[0m, [31m[1m2 errors[0m[31m in 1.32s[0m[31m ==============[0m
+2026-12-18T05:01:11.0000115Z ##[error]Process completed with exit code 1.

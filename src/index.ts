@@ -8,3 +8,4 @@ export * from './bump/python.ts';
 export * from './bump/detect.ts';
 export * from './logs/tsc.ts';
 export * from './logs/jest.ts';
+export * from './logs/pytest.ts';

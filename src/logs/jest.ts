@@ -1,5 +1,6 @@
 import type { ParseResult } from '../version/semver.ts';
 import { cleanLogLine } from './clean.ts';
+import { repoPath, rootPrefix } from './paths.ts';
 
 /** The test runner that printed a failure. */
 export type TestTool = 'jest' | 'vitest';
@@ -55,7 +56,6 @@ export const MAX_TEST_LOG_LENGTH = 16 * 1024 * 1024;
 export const MAX_TEST_FAILURES = 1000;
 /** Longest message kept; longer messages are cut and end in `…`. */
 export const MAX_TEST_MESSAGE_LENGTH = 4096;
-const MAX_PATH_LENGTH = 4096;
 const MAX_TITLES = 32;
 
 // Every pattern is anchored at the start, and none has nested or adjacent unbounded
@@ -76,12 +76,6 @@ const LOCATION = /^(.*):(\d{1,7}):(\d{1,7})$/;
 const NO_LOCATION = /^(?:<anonymous>|native|index \d{1,7})$/; // V8 frames with no file
 const MATCHER = /^expect\(.{0,200}?\)(?:\.(?:not|resolves|rejects))*\.(to[A-Za-z]{1,40})\(/;
 const ERROR_NAME = /^([A-Z][\w$]{0,60}?(?:Error|Exception))\b/;
-const CHECKOUT = [
-  /^\/home\/runner\/work\/[^/]+\/[^/]+\//,
-  /^\/Users\/runner\/work\/[^/]+\/[^/]+\//,
-  /^\/__w\/[^/]+\/[^/]+\//,
-  /^[A-Za-z]:\\a\\[^\\]+\\[^\\]+\\/,
-];
 
 /**
  * Extracts failing tests from Jest and Vitest CI output. Jest: each `● Suite › test` block
@@ -284,26 +278,6 @@ function inRepo(file: string): boolean {
     file.includes('node_modules\\') ||
     file.includes('<anonymous>')
   );
-}
-
-function rootPrefix(rootDir: string | undefined): string | null {
-  if (typeof rootDir !== 'string' || rootDir.length < 2) return null;
-  return /[/\\]$/.test(rootDir) ? rootDir : `${rootDir}${rootDir.includes('\\') ? '\\' : '/'}`;
-}
-
-function repoPath(raw: string, root: string | null): string | null {
-  let path = raw.trim();
-  if (path.startsWith('file:///')) path = /^file:\/\/\/[A-Za-z]:/.test(path) ? path.slice(8) : path.slice(7);
-  else if (path.startsWith('file://')) path = path.slice(7);
-  if (root && path.startsWith(root)) path = path.slice(root.length);
-  for (const prefix of CHECKOUT) {
-    const m = prefix.exec(path);
-    if (m) {
-      path = path.slice(m[0].length);
-      break;
-    }
-  }
-  return path.length === 0 || path.length > MAX_PATH_LENGTH ? null : path;
 }
 
 function jestPath(rest: string, root: string | null): string | null {
