@@ -54,6 +54,8 @@ export const MAX_FINDING_TEXT_LENGTH = 300;
 
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|pyi|go)$/i;
 const TS_FILE = /\.(?:[cm]?tsx?)$/i;
+// `@ts-*` directives also silence `tsc` in JavaScript checked with `checkJs` or `// @ts-check`.
+const TS_DIRECTIVE_FILE = /\.(?:[cm]?[jt]sx?)$/i;
 const TEST_NAME = /(?:^|\/)(?:[^/]+[._-](?:test|spec)s?\.[^/]+|test_[^/]+\.pyi?|[^/]+_test\.(?:py|go)|conftest\.py)$/i;
 const TEST_DIR = /(?:^|\/)(?:__tests__|tests?|specs?|e2e)\//i;
 const LOCKFILE = /(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|poetry\.lock|uv\.lock|Pipfile\.lock|pdm\.lock|go\.sum)$/;
@@ -66,25 +68,27 @@ const GO_DECLARATION = /^func\s+((?:Test|Benchmark|Fuzz|Example)\w*)\s*\(/;
 
 // Skips and focus markers in code, matched after strings and comments are blanked.
 const JS_SKIPS = [
-  /\b(?:it|test|describe|suite|context|specify|bench)(?:\.\w+){0,3}\.(?:skip|only|skipIf|runIf)\b/,
+  // `todo` tests are not run (Jest, Vitest) or their failures not counted (node:test); `fails`/`failing` invert the result.
+  /\b(?:it|test|describe|suite|context|specify|bench)(?:\.\w+){0,3}\.(?:skip|only|skipIf|runIf|todo|fails|failing)\b/,
   /\b(?:xit|xtest|xdescribe|xcontext|xspecify|fit|fdescribe)\s*\(/,
   /\bthis\.skip\s*\(/,
-  /\bt\.skip\s*\(/,
+  /\bt\.(?:skip|todo)\s*\(/,
 ];
-// node:test's `{ skip: … }` option; read only in test files, since `skip:` is common elsewhere (paging).
-const JS_SKIP_OPTION = /\bskip\s*:\s*(?:true|['"`])/;
+// node:test's `{ skip: … }` and `{ todo: … }` options; read only in test files, since `skip:` is common elsewhere (paging).
+const JS_SKIP_OPTION = /\b(?:skip|todo)\s*:\s*(?:true|['"`])/;
 const PY_SKIPS = [
   /@pytest\.mark\.(?:skip|skipif|xfail)\b/,
   /\bpytest\.(?:skip|xfail|importorskip)\s*\(/,
   /@(?:unittest\.)?(?:skip|skipIf|skipUnless|expectedFailure)\b/,
   /\.skipTest\s*\(/,
   /\bpytestmark\s*=.*\bskip/,
+  /\b__test__\s*=\s*False\b/,
 ];
 const GO_SKIPS = [/\b\w+\.Skip(?:Now|f)?\s*\(/];
 // Test runner settings that leave tests out, in any file.
 const CONFIG_SKIPS = [/\btestPathIgnorePatterns\b/, /\bcollect_ignore(?:_glob)?\b/, /(?:^|[\s'"[])--deselect\b/];
 
-const ANY_TYPE = [/\bas\s+any\b/, /[:|&]\s*any\b(?!\s*[(.])/, /=\s*any\s*[,>]/, /<\s*any\s*[,>]/, /,\s*any\s*>/, /\bany\s*\[\s*\]/, /=>\s*any\b/];
+const ANY_TYPE = [/\bas\s+any\b/, /[:|&]\s*any\b(?!\s*[(.])/, /=\s*any\s*[,>]/, /<\s*any\s*[,>]/, /,\s*any\s*>/, /\bany\s*\[\s*\]/, /=>\s*any\b/, /\btype\s+[\w$]+\s*(?:<.*>)?\s*=\s*any\b(?!\s*[(.\w$])/];
 const TS_DIRECTIVE = /@ts-(ignore|expect-error)\b(.*)$/;
 const TS_NOCHECK = /@ts-nocheck\b/;
 const MIN_REASON_LETTERS = 3;
@@ -101,9 +105,10 @@ interface Candidate {
  * deleting a test file (or renaming it out of the test paths), removing test declarations
  * (JS/TS `it`/`test`/`describe`, Python `test_*` functions and `Test*` classes, Go `Test*`
  * functions) without adding them back under the same name, adding skips or focus markers
- * (`.skip`, `.only`, `xit`, `pytest.mark.skip`/`xfail`, `t.Skip`, runner ignore settings),
- * adding `any` types in TypeScript, adding `@ts-ignore` or `@ts-expect-error` without a reason
- * of at least three letters after it, adding `@ts-nocheck`, changing binary files, or
+ * (`.skip`, `.only`, `.todo`, `.fails`/`.failing`, `xit`, node:test `skip`/`todo` options,
+ * `pytest.mark.skip`/`xfail`, `__test__ = False`, `t.Skip`, runner ignore settings), adding
+ * `any` types in TypeScript, adding `@ts-ignore` or `@ts-expect-error` without a reason of at
+ * least three letters after it, or `@ts-nocheck` (in TypeScript and JavaScript), changing binary files, or
  * changing more lines than the budget allows. A line removed and added back unchanged
  * anywhere in the diff is a move, not a new marker, and an edited line that already had a
  * marker keeps it without a finding. Fails only when the diff cannot be parsed.
@@ -272,7 +277,7 @@ function findMoves(files: readonly DiffFile[]): Set<DiffLine> {
 const MESSAGES: Readonly<Record<AntiCheatRule, string>> = {
   'test-file-deleted': 'the fix deletes a test file',
   'test-removed': 'the fix removes a test',
-  'test-skipped': 'the fix skips or focuses tests',
+  'test-skipped': 'the fix skips, focuses or excuses tests (todo or expected to fail)',
   'any-added': 'the fix loosens a type to `any`',
   'ts-ignore-without-reason': 'the fix silences a type error without a reason after the directive',
   'ts-nocheck-added': 'the fix turns off type-checking for the whole file',
@@ -291,8 +296,8 @@ function markers(path: string, text: string, inTest: boolean): AntiCheatRule[] {
   const skips = isPython ? PY_SKIPS : isGo ? GO_SKIPS : JS_SKIPS;
   const skipOption = inTest && !isPython && !isGo && JS_SKIP_OPTION.test(code);
   if (!rules.includes('test-skipped') && (skipOption || skips.some((pattern) => pattern.test(code)))) rules.push('test-skipped');
-  if (TS_FILE.test(path)) {
-    if (ANY_TYPE.some((pattern) => pattern.test(code))) rules.push('any-added');
+  if (TS_FILE.test(path) && ANY_TYPE.some((pattern) => pattern.test(code))) rules.push('any-added');
+  if (TS_DIRECTIVE_FILE.test(path)) {
     const directive = TS_DIRECTIVE.exec(text);
     if (directive && !hasReason(directive[2] ?? '')) rules.push('ts-ignore-without-reason');
     if (TS_NOCHECK.test(text)) rules.push('ts-nocheck-added');

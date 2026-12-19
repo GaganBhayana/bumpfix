@@ -100,10 +100,27 @@ test('rejects added skips and focus markers in each language and in runner setti
     ['package.json', '    "testPathIgnorePatterns": ["cookies"],'],
     ['pyproject.toml', 'addopts = "--deselect tests/test_db.py::test_pool"'],
     ['tests/conftest.py', 'collect_ignore = ["test_db.py"]'],
+    ['tests/test_db.py', '    __test__ = False'],
   ];
   for (const [path, line] of cases) {
     assert.deepEqual(rules(diff(path, [], [line], 7)), [`test-skipped ${path}:7`], `${path}: ${line}`);
   }
+});
+
+test('rejects tests turned into todo or expected-to-fail tests', () => {
+  const excuses = [
+    "it.todo('reads cookies', () => {",
+    "test.fails('reads cookies', () => {",
+    "test.failing('reads cookies', () => {",
+    "test('reads cookies', { todo: true }, () => {",
+    "test('reads cookies', { todo: 'after the upgrade' }, () => {",
+  ];
+  for (const line of excuses) {
+    assert.deepEqual(rules(diff('src/app.test.ts', ["test('reads cookies', () => {"], [line], 3)), ['test-skipped src/app.test.ts:3'], line);
+  }
+  assert.deepEqual(rules(diff('src/app.test.ts', [], ['  t.todo();'], 8)), ['test-skipped src/app.test.ts:8']);
+  // `todo:` outside test files is ordinary data.
+  assert.deepEqual(rules(diff('src/tasks.ts', [], ['const item = { todo: true, title };'])), []);
 });
 
 test('skip words in strings, comments and docs, and skips the fix keeps, are not findings', () => {
@@ -125,11 +142,14 @@ test('rejects new any types in TypeScript only', () => {
     'type Fn = (x: string) => any;',
     'type Box<T = any> = T;',
     'let x: string | any;',
+    'type Cookies = any;',
+    'export type Jar<T> = any',
   ];
   for (const line of lines) assert.deepEqual(rules(diff('src/app.ts', [], [line], 4)), ['any-added src/app.ts:4'], line);
   assert.deepEqual(rules(diff('src/app.ts', [], ['// any of these', 'const label = "as any";', 'const anyValue = any(list);'])), []);
   assert.deepEqual(rules(diff('src/app.js', [], ['const c = cookies(); // as any'])), []);
   assert.deepEqual(rules(diff('lib/x.py', [], ['def f(x: any): pass'])), []);
+  assert.deepEqual(rules(diff('src/app.ts', [], ['type Any = anyOf<string>;', 'type Pick = any.Thing;'])), []);
 });
 
 test('rejects @ts-ignore and @ts-expect-error without a reason, and any @ts-nocheck', () => {
@@ -140,6 +160,16 @@ test('rejects @ts-ignore and @ts-expect-error without a reason, and any @ts-noch
   const reasoned = ['// @ts-expect-error -- next 15 types lag the runtime (#412)', '// @ts-ignore: upstream bug'];
   for (const line of reasoned) assert.deepEqual(rules(diff('src/page.tsx', [], [line])), [], line);
   assert.deepEqual(rules(diff('src/page.ts', [], ['// @ts-nocheck because upstream'])), ['ts-nocheck-added src/page.ts:1']);
+});
+
+test('TypeScript directives count in JavaScript too (checkJs), but any does not', () => {
+  for (const path of ['src/app.js', 'src/app.mjs', 'src/app.cjs', 'src/App.jsx']) {
+    assert.deepEqual(rules(diff(path, [], ['// @ts-ignore'], 2)), [`ts-ignore-without-reason ${path}:2`], path);
+    assert.deepEqual(rules(diff(path, [], ['// @ts-nocheck'], 1)), [`ts-nocheck-added ${path}:1`], path);
+  }
+  assert.deepEqual(rules(diff('src/app.js', [], ['// @ts-expect-error: cookies() is async since next 15'])), []);
+  assert.deepEqual(rules(diff('src/app.js', [], ['/** @type {any} */ let jar;'])), []);
+  assert.deepEqual(rules(diff('lib/x.py', [], ['# @ts-ignore'])), []);
 });
 
 test('a line moved unchanged is not a new marker', () => {
