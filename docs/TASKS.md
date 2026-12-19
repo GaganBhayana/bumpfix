@@ -68,7 +68,7 @@ Status values: `todo`, `review (PR #n)`, `done (PR #n)`, `blocked: <reason>`. Si
 - Acceptance: tests with 5 sample recipes in `recipes/` and matching/non-matching diagnostics.
 
 ### BF-010 Anti-cheat verifier
-- Status: review (PR #11)
+- Status: done (PR #11)
 - Size: M
 - Depends on: none
 - Goal: `src/verify/anticheat.ts` inspects a unified diff and rejects fixes that delete tests, add skips, add `any` casts or `@ts-ignore`/`@ts-expect-error` without a reason comment, or exceed a changed-lines budget.
