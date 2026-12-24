@@ -36,6 +36,18 @@ test('JS unterminated strings end at the line and shebangs are skipped', () => {
   assert.deepEqual(names(lexJs("#!/usr/bin/env node a\nconst s = 'open\nnext()")), ['const', 's', 'next']);
 });
 
+test('a string line continuation with CRLF does not end the string', () => {
+  assert.deepEqual(names(lexJs("s = 'a\\\r\nb()'; next()\r\n")), ['s', 'next']);
+  assert.deepEqual(names(lexPython("s = 'a\\\r\nb()'; nxt()\r\n")), ['s', 'nxt']);
+});
+
+test('JS a regex may start a template substitution', () => {
+  const tokens = lexJs('function g() {\n  u = `${/"a(/.test(s) ? 1 : 2}`;\n}\nnext(`x`)');
+  assert.deepEqual(names(tokens), ['function', 'g', 'u', 'test', 's', 'next']);
+  // A later piece of the same template opens a substitution too.
+  assert.deepEqual(names(lexJs('`${a}b${/c/}`')), ['a']);
+});
+
 test('JS lexes ?. and ... as single tokens but not ?.5', () => {
   const punct = lexJs('a?.b; [...c]; x?.5:1').filter((t) => t.kind === 'punct').map((t) => t.text);
   assert.deepEqual(punct, ['?.', ';', '[', '...', ']', ';', '?', ':']);
