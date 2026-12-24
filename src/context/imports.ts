@@ -61,6 +61,8 @@ interface Context {
 const MAX_LIST = 1000;
 const MAX_PATTERN_TOKENS = 400;
 const MAX_MODULE_SEGMENTS = 32;
+const MAX_ANNOTATION_TOKENS = 64;
+const DECLARATION_KEYWORDS = new Set(['const', 'let', 'var']);
 
 const isPunct = (t: Token | undefined, text: string): boolean => t?.kind === 'punct' && t.text === text;
 const isName = (t: Token | undefined, text?: string): boolean => t?.kind === 'name' && (text === undefined || t.text === text);
@@ -143,7 +145,8 @@ function namedList(ts: readonly Token[], open: number, locals: Local[]): number 
     const imported = ts[k];
     if (!isName(imported) && !isString(imported)) return -1;
     let local = k;
-    if (isName(ts[k + 1], 'as') && isName(ts[k + 2])) local = k + 2;
+    // `export { a as "b-c" } from` may name the export with a string; it binds nothing locally.
+    if (isName(ts[k + 1], 'as') && (isName(ts[k + 2]) || isString(ts[k + 2]))) local = k + 2;
     if (isName(ts[local])) locals.push([imported!.text, local]);
     k = local + 1;
     if (isPunct(ts[k], ',')) k += 1;
@@ -165,11 +168,16 @@ function jsExportFrom(ctx: Context, i: number): number {
   return record(ctx, { kind: 'export-from', at: i, specifier: ts[j + 1]!.text, end: j + 1, locals: [] });
 }
 
-/** Reads `require('p')` or `import('p')` at `i`, with the binding before it, if any. */
+/**
+ * Reads `require('p')` or `import('p')` at `i` (also `import('p', { with: … })`), with the
+ * binding before it, if any.
+ */
 function jsCall(ctx: Context, i: number, kind: 'require' | 'dynamic-import'): number {
   const ts = ctx.tokens;
-  if (!isPunct(ts[i + 1], '(') || !isString(ts[i + 2]) || !isPunct(ts[i + 3], ')')) return i;
+  if (!isPunct(ts[i + 1], '(') || !isString(ts[i + 2])) return i;
   let end = i + 3;
+  if (kind === 'dynamic-import' && isPunct(ts[end], ',')) end = matchingClose(ts, i + 1);
+  if (!isPunct(ts[end], ')')) return i;
   let imported = '*';
   if (kind === 'require' && isPunct(ts[end + 1], '.') && isName(ts[end + 2])) {
     imported = ts[end + 2]!.text;
@@ -179,7 +187,7 @@ function jsCall(ctx: Context, i: number, kind: 'require' | 'dynamic-import'): nu
   let from = i;
   let k = isName(ts[i - 1], 'await') ? i - 2 : i - 1;
   if (isPunct(ts[k], '=')) {
-    k -= 1;
+    k = beforeAnnotation(ts, k);
     if (isName(ts[k]) && !isPropertyName(ts, k)) {
       locals.push([imported, k]);
       from = k;
@@ -192,6 +200,39 @@ function jsCall(ctx: Context, i: number, kind: 'require' | 'dynamic-import'): nu
     }
   }
   return record(ctx, { kind, at: i, specifier: ts[i + 2]!.text, from, end, locals });
+}
+
+/** Index of the `)` that closes the `(` at `open`, looking ahead a bounded number of tokens; -1 if none. */
+function matchingClose(ts: readonly Token[], open: number): number {
+  let depth = 0;
+  for (let k = open; k < ts.length && k - open < MAX_PATTERN_TOKENS; k++) {
+    if (isPunct(ts[k], '(')) depth += 1;
+    else if (isPunct(ts[k], ')') && --depth === 0) return k;
+  }
+  return -1;
+}
+
+const isDeclarationKeyword = (t: Token | undefined): boolean => t?.kind === 'name' && DECLARATION_KEYWORDS.has(t.text);
+
+/**
+ * Index of the target an `=` at `eq` assigns to: the variable of a TypeScript annotation
+ * (`const x: Map<K, V> = …`), or else the token just before `=`.
+ */
+function beforeAnnotation(ts: readonly Token[], eq: number): number {
+  let depth = 0;
+  for (let k = eq - 1; k > 0 && eq - k < MAX_ANNOTATION_TOKENS; k--) {
+    const t = ts[k]!;
+    if (isDeclarationKeyword(t)) break;
+    if (t.kind !== 'punct') continue;
+    if (t.text === '>' && isPunct(ts[k - 1], '=')) k -= 1; // `=>` of a function type
+    else if (')]}>'.includes(t.text)) depth += 1;
+    else if ('([{<'.includes(t.text)) {
+      if (--depth < 0) break;
+    } else if (depth > 0) continue;
+    else if (t.text === ':') return isName(ts[k - 1]) && isDeclarationKeyword(ts[k - 2]) ? k - 1 : eq - 1;
+    else if (!'.|&?'.includes(t.text)) break;
+  }
+  return eq - 1;
 }
 
 /** Index of the `{` that the `}` at `close` ends, looking back a bounded number of tokens; -1 if none. */
