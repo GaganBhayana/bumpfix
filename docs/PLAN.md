@@ -81,3 +81,15 @@ Recipes live in `recipes/<id>.json`, one per file. They are JSON rather than YAM
 | M1 Fix loop | Mar 2027 | GitHub wiring, context gathering, fix ladder with agent, commit + summary |
 | M2 Launch | 12 Apr 2027 | Python support, recipe site, 20 real fixes as case studies, launch |
 | M3 After launch | Q2–Q3 2027 | More ecosystems, batch mode, weekly ecosystem report |
+
+## Anti-cheat rules
+
+A fix is refused before its checks run (`verifyFixDiff` in `src/verify/anticheat.ts`) when its diff:
+
+- deletes a test file, or renames one out of the test paths;
+- removes a test declaration (`it`/`test`/`describe`, Python `test_*` and `Test*`, Go `Test*`) that it does not add back under the same name;
+- adds a skip, focus or excuse marker (`.skip`, `.only`, `.todo`, `.fails`/`.failing`, `xit`, node:test `skip`/`todo` options, `pytest.mark.skip`/`xfail`, `__test__ = False`, `t.Skip`, runner ignore settings);
+- adds an `any` type in TypeScript, or an `@ts-ignore`/`@ts-expect-error` with no reason after it or `@ts-nocheck` in TypeScript or JavaScript (`checkJs` honours them);
+- changes a binary file, or changes more lines than the budget (300 by default; lockfiles are not counted).
+
+Lines a fix only moves, and markers already on a line it edits, are not findings.
