@@ -154,3 +154,29 @@ Tasks that need forge-core list it as an external dependency. BumpFix runs in th
 - Depends on: BF-013, BF-017
 - Goal: `action.yml` and `src/action/main.ts` run the pipeline in the user's workflow on `workflow_run` (completed, failure) or `pull_request`, reading the event payload and `GITHUB_TOKEN` from the environment. It only acts when the PR's branch belongs to the same repository, logs no token or log text, and exits 0 with a summary when there is nothing to fix. `docs/` gets a workflow example with the least permissions it needs (`contents: write`, `pull-requests: write`, `actions: read`, `checks: read`).
 - Acceptance: tests that run the entry with fake event payloads for a red upgrade PR, a fork PR (skipped), a non-upgrade PR and a missing token.
+
+## Documentation (owner request, 25 Dec 2026)
+
+These two tasks belong to no milestone and do not hold up a release. The docs describe the code on `main` when the PR opens. Anything that is not built yet is labelled **Planned** with its task id, and is never shown as working. Commands and code samples in the docs must run against today's code. A chart may only show numbers that a command in this repository printed, with that command, the commit and the date under the chart; with no measured data, there is no chart.
+
+### BF-D1 Onboarding docs
+- Status: todo
+- Size: M
+- Depends on: none
+- Goal: a README "Quick start" that runs today's library on sample input: parse a failing `tsc` log with `parseTscLog`, find the bump in a `package.json` diff with `diffPackageJsonText`, match a recipe from `recipes/` with `matchRecipes`, and check a fix diff with `verifyFixDiff`. New pages in `docs/`, linked from the README:
+  - `getting-started.md`: Node 22.18+, running from source, and what each module does.
+  - `configuration.md`: the recipe format and anti-cheat defaults such as the 300-line diff budget, from PLAN.md.
+  - `troubleshooting.md`: log lines that are not recognised, a recipe that fails validation, and anti-cheat refusals with their reasons.
+  - `architecture.md`: Mermaid diagrams of the modules and of the fix ladder (detect bump → parse CI log → gather context → recipes → codemods → agent → verify → commit).
+  Fetching CI logs, changelogs, the fix loop, commits and the Action (BF-012 to BF-019) are labelled Planned.
+- Acceptance: a test checks every relative link and anchor in `README.md` and `docs/`. Each Mermaid block uses `flowchart`, `sequenceDiagram`, `classDiagram` or `stateDiagram-v2`, and the PR says it rendered with `mmdc`. Every code sample is a file (for example `examples/*.ts` with fixtures in `test/fixtures/`) run by a test.
+
+### BF-D2 Use-case guide
+- Status: todo
+- Size: M
+- Depends on: none
+- Goal: `docs/use-cases.md`, linked from the README:
+  - **Individual developer:** a Renovate or Dependabot major bump that turns CI red; today they can classify the bump, parse the failure and look up a matching recipe.
+  - **Enterprise team:** many repositories with long-open upgrade PRs; they use the anti-cheat verifier as a gate on human or agent fixes and add recipes to a shared library.
+  Each scenario has an example that runs today, rollout steps, and the permissions BF-019 plans (`contents: write`, `pull-requests: write`, `actions: read`, `checks: read`), clearly labelled Planned. Security notes cover that BumpFix never merges and that recipes are untrusted contributed text. Charts follow the section rule above (for example recipe counts per package from `recipes/`).
+- Acceptance: the examples are files run by a test. Every Planned item names its task id. Links are checked as in BF-D1.
