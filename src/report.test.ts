@@ -146,6 +146,46 @@ test('long lists are capped with a count of the rest', () => {
   assert.match(message, /Diagnostics: 25 before, 25 after\./);
 });
 
+test('a backslash before a pipe cannot end a table cell or its code span', () => {
+  const cellsOf = (row: string): string[] => {
+    // GFM splits a row at every pipe not preceded by an odd run of backslashes.
+    const cells: string[] = [];
+    let cell = '';
+    for (let i = 0; i < row.length; i++) {
+      if (row[i] === '\\') {
+        cell += row.slice(i, i + 2);
+        i++;
+      } else if (row[i] === '|') {
+        cells.push(cell);
+        cell = '';
+      } else cell += row[i];
+    }
+    return [...cells, cell].slice(1, -1).map((c) => c.trim());
+  };
+  for (const to of ['x\\|[l](https://e.test)', 'x\\\\|y', 'x\\\\\\|y', 'a|b']) {
+    const report: FixReport = { bumps: [{ name: 'p', from: '1', to, kind: 'major' }], before: [], after: [], steps: [], checks: [] };
+    const row = renderPrComment(report).split('\n').find((l) => l.startsWith('| `p`'))!;
+    const cells = cellsOf(row);
+    assert.equal(cells.length, 4, row);
+    assert.match(cells[2]!, /^`[^`]*`$/);
+  }
+});
+
+test('long step, check and anti-cheat lists are counted too', () => {
+  const steps = Array.from({ length: MAX_REPORT_ROWS + 3 }, (_, i) => ({ kind: 'recipe' as const, name: `r${i}`, outcome: 'failed' as const }));
+  const checks = Array.from({ length: MAX_REPORT_ROWS + 4 }, (_, i) => ({ name: `c${i}`, command: 'npm test', passed: false }));
+  const findings = Array.from({ length: MAX_REPORT_ROWS + 6 }, (_, i) => ({ rule: 'test-skipped', file: `f${i}.ts`, line: 1, message: 'm' }));
+  const antiCheat = { ok: false, findings } as unknown as NonNullable<FixReport['antiCheat']>;
+  const report: FixReport = { bumps: [], before: [], after: [], steps, checks, antiCheat };
+  const comment = renderPrComment(report);
+  assert.match(comment, /\nand 3 more\n/);
+  assert.match(comment, /\| and 4 more \| \| \|/);
+  assert.match(comment, /- and 6 more/);
+  const message = renderCommitMessage(report);
+  assert.match(message, /- and 3 more\n\nChecks:/);
+  assert.match(message, /- and 4 more\n\nAutomated/);
+});
+
 test('very long untrusted text is cut to one short line', () => {
   const report: FixReport = {
     bumps: [{ name: 'a', from: '1.0.0', to: '2.0.0', kind: 'major' }],

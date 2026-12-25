@@ -69,7 +69,10 @@ function code(text: string, inTable = false): string {
   const fence = '`'.repeat(longest + 1);
   const pad = flat.startsWith('`') || flat.endsWith('`') ? ' ' : '';
   const span = `${fence}${pad}${flat}${pad}${fence}`;
-  return inTable ? span.replace(/\|/g, '\\|') : span;
+  // In a table cell every pipe needs a backslash, and the backslashes before it must be odd in
+  // number: an even run (`\\|`) reads as an escaped backslash and an unescaped pipe, which ends
+  // the cell and the code span. An odd run of the text's own backslashes shows one extra.
+  return inTable ? span.replace(/(\\*)\|/g, (_, run: string) => `${run}${run.length % 2 === 0 ? '' : '\\'}\\|`) : span;
 }
 
 /** True when every check ran and passed and no diagnostic is left. */
@@ -101,12 +104,16 @@ export function renderCommitMessage(report: FixReport): string {
   if (bumps.rest > 0) lines.push(`- and ${bumps.rest} more`);
   lines.push('', `Diagnostics: ${report.before.length} before, ${report.after.length} after.`, '', 'Steps:');
   if (report.steps.length === 0) lines.push('- none');
-  for (const s of more(report.steps).shown) lines.push(`- ${s.kind} ${oneLine(s.name)}: ${s.outcome}`);
+  const steps = more(report.steps);
+  for (const s of steps.shown) lines.push(`- ${s.kind} ${oneLine(s.name)}: ${s.outcome}`);
+  if (steps.rest > 0) lines.push(`- and ${steps.rest} more`);
   lines.push('', 'Checks:');
   if (report.checks.length === 0) lines.push('- none run');
-  for (const c of more(report.checks).shown) {
+  const checks = more(report.checks);
+  for (const c of checks.shown) {
     lines.push(`- ${c.passed ? 'passed' : 'failed'}: ${oneLine(c.name, 60)} (${oneLine(c.command)})`);
   }
+  if (checks.rest > 0) lines.push(`- and ${checks.rest} more`);
   lines.push('', 'Automated commit by BumpFix. It never merges; review before merging.');
   return `${lines.join('\n')}\n`;
 }
@@ -154,25 +161,31 @@ export function renderPrComment(report: FixReport): string {
 
   out.push('', '### Steps', '');
   if (report.steps.length === 0) out.push('No fix step was tried.');
-  more(report.steps).shown.forEach((s, i) => {
+  const steps = more(report.steps);
+  steps.shown.forEach((s, i) => {
     const detail = s.detail === undefined ? '' : ` ${code(s.detail)}`;
     out.push(`${i + 1}. ${s.kind} ${code(s.name)}${detail}: **${s.outcome}**`);
   });
+  if (steps.rest > 0) out.push('', `and ${steps.rest} more`);
 
   out.push('', '### Checks', '');
   if (report.checks.length === 0) out.push('No checks were run.');
   else out.push('| Check | Command | Result |', '| --- | --- | --- |');
-  for (const c of more(report.checks).shown) {
+  const checks = more(report.checks);
+  for (const c of checks.shown) {
     out.push(`| ${code(c.name, true)} | ${code(c.command, true)} | ${c.passed ? 'passed' : '**failed**'} |`);
   }
+  if (checks.rest > 0) out.push(`| and ${checks.rest} more | | |`);
 
   const findings = report.antiCheat?.findings ?? [];
   if (findings.length > 0) {
     out.push('', '### Refused by anti-cheat', '');
-    for (const f of more(findings).shown) {
+    const shown = more(findings);
+    for (const f of shown.shown) {
       const at = f.file === null ? '' : ` ${code(f.line === null ? f.file : `${f.file}:${f.line}`)}`;
       out.push(`- ${code(f.rule)}${at} ${code(f.message)}`);
     }
+    if (shown.rest > 0) out.push(`- and ${shown.rest} more`);
   }
   out.push('', 'BumpFix never merges. Review the commit before merging.');
   return `${out.join('\n')}\n`;
