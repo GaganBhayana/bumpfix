@@ -65,3 +65,8 @@ test('exports the fix summary renderer', async () => {
   assert.equal(typeof bumpfix.renderPrComment, 'function');
   assert.equal(bumpfix.REPORT_MARKER, '<!-- bumpfix:summary -->');
 });
+
+test('exports the pipeline skeleton', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.runPipeline, 'function');
+});

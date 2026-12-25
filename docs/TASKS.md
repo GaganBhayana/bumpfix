@@ -86,7 +86,7 @@ Status values: `todo`, `review (PR #n)`, `done (PR #n)`, `blocked: <reason>`. Si
 Tasks that need forge-core list it as an external dependency. BumpFix runs in the user's own CI (PLAN: privacy), so the entry point is a GitHub Action and code runs with forge-core's local runner inside that job.
 
 ### BF-012 Depend on forge-core; pipeline skeleton
-- Status: todo
+- Status: done (PR #15)
 - Size: M
 - Depends on: BF-004, BF-005; external: forge-core v0.2.0 tag
 - Goal: add forge-core as a Git dependency pinned to a release tag, with the offline setup in `CLAUDE.md` building that tag into `node_modules` (as proof does) and a test that keeps the tag in `package.json` and `CLAUDE.md` equal. `src/pipeline.ts` takes collectors (upgrade PR, failing logs, change context) and steps (fix ladder, verify, report) as interfaces and runs detect → diagnostics → context → fix → verify → report, returning forge-core `Result`s. A PR that is not an upgrade, or whose checks are green, stops early with a reason.
