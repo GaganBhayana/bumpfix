@@ -58,3 +58,8 @@ test('exports the recipe schema and matcher', async () => {
   assert.equal(typeof bumpfix.parseRecipeJson, 'function');
   assert.equal(typeof bumpfix.matchRecipes, 'function');
 });
+
+test('exports the pipeline skeleton', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.runPipeline, 'function');
+});
