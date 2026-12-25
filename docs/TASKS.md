@@ -75,7 +75,7 @@ Status values: `todo`, `review (PR #n)`, `done (PR #n)`, `blocked: <reason>`. Si
 - Acceptance: tests for each rule with small diffs.
 
 ### BF-011 Fix summary renderer
-- Status: todo
+- Status: review
 - Size: S
 - Depends on: BF-009, BF-010
 - Goal: `src/report.ts` renders the commit message body and PR comment: bump table, diagnostics before/after, applied recipes or steps, checks run.
