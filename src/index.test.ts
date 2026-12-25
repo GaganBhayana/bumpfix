@@ -59,6 +59,13 @@ test('exports the recipe schema and matcher', async () => {
   assert.equal(typeof bumpfix.matchRecipes, 'function');
 });
 
+test('exports the fix summary renderer', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.renderCommitMessage, 'function');
+  assert.equal(typeof bumpfix.renderPrComment, 'function');
+  assert.equal(bumpfix.REPORT_MARKER, '<!-- bumpfix:summary -->');
+});
+
 test('exports the pipeline skeleton', async () => {
   const bumpfix = await import('./index.ts');
   assert.equal(typeof bumpfix.runPipeline, 'function');

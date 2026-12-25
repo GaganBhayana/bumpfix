@@ -14,4 +14,5 @@ export * from './logs/jest.ts';
 export * from './logs/pytest.ts';
 export * from './recipes/recipe.ts';
 export * from './recipes/match.ts';
+export * from './report.ts';
 export * from './pipeline.ts';
