@@ -175,7 +175,7 @@ test('long step, check and anti-cheat lists are counted too', () => {
   const steps = Array.from({ length: MAX_REPORT_ROWS + 3 }, (_, i) => ({ kind: 'recipe' as const, name: `r${i}`, outcome: 'failed' as const }));
   const checks = Array.from({ length: MAX_REPORT_ROWS + 4 }, (_, i) => ({ name: `c${i}`, command: 'npm test', passed: false }));
   const findings = Array.from({ length: MAX_REPORT_ROWS + 6 }, (_, i) => ({ rule: 'test-skipped', file: `f${i}.ts`, line: 1, message: 'm' }));
-  const antiCheat = { ok: false, findings } as unknown as NonNullable<FixReport['antiCheat']>;
+  const antiCheat = { passed: false, findings, changedLines: 1, truncated: false } as unknown as NonNullable<FixReport['antiCheat']>;
   const report: FixReport = { bumps: [], before: [], after: [], steps, checks, antiCheat };
   const comment = renderPrComment(report);
   assert.match(comment, /\nand 3 more\n/);
@@ -184,6 +184,14 @@ test('long step, check and anti-cheat lists are counted too', () => {
   const message = renderCommitMessage(report);
   assert.match(message, /- and 3 more\n\nChecks:/);
   assert.match(message, /- and 4 more\n\nAutomated/);
+});
+
+test('a fix refused by anti-cheat is not fixed, even with passing checks', () => {
+  const report: FixReport = { ...fixedReport, antiCheat: antiCheat.value };
+  assert.equal(antiCheat.value.passed, false);
+  assert.equal(isFixed(report), false);
+  assert.match(renderPrComment(report), /^## BumpFix: upgrade not fixed$/m);
+  assert.equal(isFixed({ ...fixedReport, antiCheat: { ...antiCheat.value, passed: true, findings: [] } }), true);
 });
 
 test('very long untrusted text is cut to one short line', () => {

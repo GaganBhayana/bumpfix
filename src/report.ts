@@ -75,9 +75,14 @@ function code(text: string, inTable = false): string {
   return inTable ? span.replace(/(\\*)\|/g, (_, run: string) => `${run}${run.length % 2 === 0 ? '' : '\\'}\\|`) : span;
 }
 
-/** True when every check ran and passed and no diagnostic is left. */
+/** True when every check ran and passed, no diagnostic is left and anti-cheat, if run, passed. */
 export function isFixed(report: FixReport): boolean {
-  return report.checks.length > 0 && report.checks.every((c) => c.passed) && report.after.length === 0;
+  return (
+    report.checks.length > 0 &&
+    report.checks.every((c) => c.passed) &&
+    report.after.length === 0 &&
+    report.antiCheat?.passed !== false
+  );
 }
 
 const version = (spec: string | null): string => (spec === null ? '(none)' : spec);
