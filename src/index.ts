@@ -16,4 +16,5 @@ export * from './recipes/recipe.ts';
 export * from './recipes/match.ts';
 export * from './report.ts';
 export * from './pipeline.ts';
+export * from './collect/logs.ts';
 export * from './collect/changes.ts';
