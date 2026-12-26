@@ -100,7 +100,7 @@ Tasks that need forge-core list it as an external dependency. BumpFix runs in th
 - Acceptance: tests against forge-core's fake HTTP client for one failed job, several jobs with overlapping diagnostics, an oversized log (tail kept), a non-Actions check and the redirect fetched without `authorization`.
 
 ### BF-014 Release notes and changelogs between versions
-- Status: todo
+- Status: done (PR #17)
 - Size: M
 - Depends on: BF-008, BF-012
 - Goal: `src/collect/changes.ts` finds each bumped package's source repository from registry metadata (npm `repository.url`, PyPI `project_urls`), accepted only when it normalises to a `github.com/<owner>/<repo>` URL, then reads GitHub releases whose tags fall in `(from, to]` (`v1.2.3`, `1.2.3` and monorepo `name@1.2.3` forms), falling back to `CHANGELOG.md` on the default branch through BF-008. All text is untrusted, size-capped per package, and marked with its source URL.
