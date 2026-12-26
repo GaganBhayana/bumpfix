@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { http } from 'forge-core';
-import { collectFailingLogs, keepTail, type FailingLogsOptions } from './logs.ts';
+import { collectFailingLogs, keepTail, MAX_PARSED_LOG_BYTES, type FailingLogsOptions } from './logs.ts';
 
-const { FakeHttpClient, jsonResponse } = http;
+const { FakeHttpClient, createFetchClient, jsonResponse } = http;
 const SHA = 'a'.repeat(40);
 const API = 'https://api.github.com';
 const RUNS = `${API}/repos/acme/web/commits/${SHA}/check-runs?filter=latest&per_page=100&page=1`;
@@ -37,7 +37,7 @@ function server(runs: unknown[], logs: Record<number, string>) {
   });
 }
 
-function opts(client: InstanceType<typeof FakeHttpClient>, extra: Partial<FailingLogsOptions> = {}): FailingLogsOptions {
+function opts(client: FailingLogsOptions['http'], extra: Partial<FailingLogsOptions> = {}): FailingLogsOptions {
   return { http: client, token: 'ghs_token', owner: 'acme', repo: 'web', headSha: SHA, ...extra };
 }
 
@@ -124,4 +124,38 @@ test('failures: expired log, non-https redirect, job cap, list errors and bad in
   assert.equal(bad.ok, false);
   const badSha = await collectFailingLogs(opts(new FakeHttpClient([]), { headSha: 'main' }));
   assert.equal(badSha.ok, false);
+});
+
+test('through the fetch client, a log over its response limit is unavailable unless the limit is raised', async () => {
+  const log = 'noise line\n'.repeat(1_000_000) + tscLog; // about 11 MB, over the default 10 MB
+  const fetchLog: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.includes('/check-runs')) return Response.json({ check_runs: [run(11, 'typecheck')] });
+    if (url.includes('/actions/jobs/')) return new Response(null, { status: 302, headers: { location: signed(11) } });
+    return new Response(log);
+  };
+  const capped = await collectFailingLogs(opts(createFetchClient({ fetch: fetchLog })));
+  assert.ok(capped.ok);
+  assert.equal(capped.value.checks[0]?.status, 'unavailable');
+  assert.match(capped.value.checks[0]?.reason ?? '', /response body over 10485760 bytes/);
+  assert.doesNotMatch(capped.value.checks[0]?.reason ?? '', /sig=/);
+
+  const raised = await collectFailingLogs(opts(createFetchClient({ fetch: fetchLog, maxResponseBytes: 32 * 1024 * 1024 })));
+  assert.ok(raised.ok);
+  assert.deepEqual(raised.value.checks.map((c) => [c.status, c.truncated]), [['read', true]]);
+  assert.equal(raised.value.diagnostics.length, 3);
+});
+
+test('caps that are not usable integers are programmer errors', async () => {
+  const client = server([run(11, 'typecheck')], { 11: tscLog });
+  for (const maxLogBytes of [0, -1, 1.5, Number.NaN, MAX_PARSED_LOG_BYTES + 1]) {
+    await assert.rejects(collectFailingLogs(opts(client, { maxLogBytes })), RangeError);
+  }
+  for (const maxJobs of [-1, 2.5, Number.NaN]) {
+    await assert.rejects(collectFailingLogs(opts(client, { maxJobs })), RangeError);
+  }
+  assert.equal(client.requests.length, 0);
+  const atLimit = await collectFailingLogs(opts(client, { maxLogBytes: MAX_PARSED_LOG_BYTES, maxJobs: 0 }));
+  assert.ok(atLimit.ok);
+  assert.equal(atLimit.value.checks[0]?.status, 'unavailable');
 });

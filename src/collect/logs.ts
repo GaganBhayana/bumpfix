@@ -1,13 +1,18 @@
 import { err, ok } from 'forge-core';
 import type { HttpClient, HttpRequest, HttpResponse } from 'forge-core/http';
-import { parseJestLog } from '../logs/jest.ts';
-import { parsePytestLog } from '../logs/pytest.ts';
-import { parseTscLog } from '../logs/tsc.ts';
+import { MAX_TEST_LOG_LENGTH, parseJestLog } from '../logs/jest.ts';
+import { MAX_PYTEST_LOG_LENGTH, parsePytestLog } from '../logs/pytest.ts';
+import { MAX_TSC_LOG_LENGTH, parseTscLog } from '../logs/tsc.ts';
 import type { PipelineDiagnostic, StepResult } from '../pipeline.ts';
 
 /** Options for {@link collectFailingLogs}. */
 export interface FailingLogsOptions {
-  /** forge-core HTTP client; it does not follow redirects, which this module relies on. */
+  /**
+   * forge-core HTTP client; it does not follow redirects, which this module relies on. The
+   * client reads each response whole before the tail is cut, so a log larger than its limit
+   * (`createFetchClient`'s `maxResponseBytes`, 10 MB by default) is reported `unavailable`
+   * rather than truncated. Raise that limit for repositories with very long job logs.
+   */
   readonly http: HttpClient;
   /** Token with `checks: read` and `actions: read`. Sent only to `apiBase`. */
   readonly token: string;
@@ -17,7 +22,7 @@ export interface FailingLogsOptions {
   readonly headSha: string;
   /** Defaults to `https://api.github.com`. */
   readonly apiBase?: string;
-  /** Bytes kept from the end of each job log. Defaults to {@link MAX_JOB_LOG_BYTES}. */
+  /** Bytes kept from the end of each job log, at most {@link MAX_PARSED_LOG_BYTES}. Defaults to {@link MAX_JOB_LOG_BYTES}. */
   readonly maxLogBytes?: number;
   /** Most job logs downloaded. Defaults to {@link MAX_JOBS}. */
   readonly maxJobs?: number;
@@ -50,6 +55,8 @@ export interface FailingLogs {
 export const MAX_JOB_LOG_BYTES = 2 * 1024 * 1024;
 /** Most job logs downloaded per PR. */
 export const MAX_JOBS = 20;
+/** The largest `maxLogBytes`: every log parser refuses a longer log. */
+export const MAX_PARSED_LOG_BYTES = Math.min(MAX_TSC_LOG_LENGTH, MAX_TEST_LOG_LENGTH, MAX_PYTEST_LOG_LENGTH);
 const MAX_CHECK_PAGES = 5;
 const FAILED = new Set(['failure', 'timed_out']);
 const NAME = /^[A-Za-z0-9._-]{1,100}$/;
@@ -61,7 +68,9 @@ const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
  * redirects to a signed URL on another host, which is fetched without the token. Only the
  * last `maxLogBytes` of each log are kept. Checks not run by Actions, and logs that cannot be
  * read, are listed as `unavailable` with a reason; nothing is guessed for them. Fails only
- * when the check runs cannot be listed.
+ * when the check runs cannot be listed. Throws a `RangeError` for a `maxLogBytes` that is not
+ * an integer from 1 to {@link MAX_PARSED_LOG_BYTES}, or a `maxJobs` that is not a
+ * non-negative integer.
  */
 export async function collectFailingLogs(options: FailingLogsOptions): Promise<StepResult<FailingLogs>> {
   const { owner, repo, headSha } = options;
@@ -70,6 +79,10 @@ export async function collectFailingLogs(options: FailingLogsOptions): Promise<S
   const api = (options.apiBase ?? 'https://api.github.com').replace(/\/+$/, '');
   const maxLogBytes = options.maxLogBytes ?? MAX_JOB_LOG_BYTES;
   const maxJobs = options.maxJobs ?? MAX_JOBS;
+  if (!Number.isSafeInteger(maxLogBytes) || maxLogBytes < 1 || maxLogBytes > MAX_PARSED_LOG_BYTES) {
+    throw new RangeError(`maxLogBytes must be an integer from 1 to ${MAX_PARSED_LOG_BYTES}, got ${maxLogBytes}`);
+  }
+  if (!Number.isSafeInteger(maxJobs) || maxJobs < 0) throw new RangeError(`maxJobs must be a non-negative integer, got ${maxJobs}`);
   const get = (path: string): Promise<StepResult<HttpResponse>> => send(options.http, { method: 'GET', url: `${api}${path}`, headers: apiHeaders(options.token) });
 
   const runs = await listFailedRuns(get, `/repos/${owner}/${repo}/commits/${headSha}/check-runs`);
