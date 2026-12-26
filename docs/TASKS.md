@@ -93,7 +93,7 @@ Tasks that need forge-core list it as an external dependency. BumpFix runs in th
 - Acceptance: pipeline tests with fakes for a red upgrade PR (report produced), a non-upgrade PR and a green upgrade PR (both skipped with a reason); `npm install && npm run check` green in CI with the dependency.
 
 ### BF-013 Fetch failing CI logs and map them to diagnostics
-- Status: todo
+- Status: done (PR #16)
 - Size: M
 - Depends on: BF-006, BF-007, BF-012
 - Goal: `src/collect/logs.ts` lists the failed check runs on the PR's head SHA, finds the Actions jobs behind them and downloads each job log (`GET .../actions/jobs/{id}/logs`, a redirect to a signed URL on another origin, fetched without the GitHub token). Logs are capped (keep the last 2 MiB), passed to every parser (tsc, Jest/Vitest, pytest), and the diagnostics de-duplicated by file, line and code. Checks not run by Actions are reported as "log unavailable", never guessed. Requests go through a small read-only reader on forge-core's HTTP client.
