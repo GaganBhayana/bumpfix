@@ -59,16 +59,24 @@ const NPM_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/i;
 const PYPI_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,200}[A-Za-z0-9])?$/;
 const GH_PART = /^[A-Za-z0-9_.-]{1,100}$/;
 const DIR = /^[A-Za-z0-9_.@-]{1,100}(?:\/[A-Za-z0-9_.@-]{1,100}){0,9}$/;
-const UNSAFE = /[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g;
+// C0 and C1 controls except tab and newline, bidi marks, embeddings and isolates, line separators, BOM.
+const UNSAFE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/g;
+/** First path segments of github.com pages that are not repositories (`/sponsors/x`, `/orgs/x`). */
+const NOT_OWNERS = new Set(['about', 'apps', 'collections', 'enterprise', 'events', 'explore', 'features', 'login', 'marketplace', 'notifications', 'orgs', 'organizations', 'pricing', 'search', 'security', 'settings', 'site', 'sponsors', 'topics', 'trending', 'users']);
+const REDIRECTS = new Set([301, 302, 307, 308]);
+/** Redirects followed on the GitHub API (renamed or transferred repositories answer 301). */
+const MAX_REDIRECTS = 2;
 
 /**
  * Reads release notes and changelog sections for each bumped package. The source repository
  * comes from registry metadata of the new version (npm `repository`, PyPI `project_urls`) and
  * is used only when it normalises to `github.com/<owner>/<repo>`. GitHub releases whose tags
  * (`v1.2.3`, `1.2.3`, monorepo `name@1.2.3`) fall in `(from, to]` are kept; with none, the
- * `CHANGELOG.md` on the default branch is read through the changelog extractor. All text is
- * untrusted, cut to `maxTextPerPackage` per package and tagged with its source URL. Problems
- * with one package are reported in its entry; the call itself does not fail.
+ * `CHANGELOG.md` on the default branch is read through the changelog extractor, which reads
+ * semver versions only (so a PyPI bump such as `1.9` to `2.0` gets no changelog). API
+ * redirects, as for renamed repositories, are followed only within the GitHub API origin. All
+ * text is untrusted, cut to `maxTextPerPackage` per package and tagged with its source URL.
+ * Problems with one package are reported in its entry; the call itself does not fail.
  */
 export async function collectChanges(requests: readonly ChangeRequest[], options: ChangesOptions): Promise<StepResult<PackageChanges[]>> {
   const out: PackageChanges[] = [];
@@ -83,6 +91,7 @@ async function collectOne(request: ChangeRequest, options: ChangesOptions): Prom
   const from = order.parse(request.from);
   const to = order.parse(request.to);
   if (from === null || to === null) return skip('from or to is not a valid version');
+  if (order.compare(to, from) <= 0) return skip('to is not newer than from');
 
   const meta = await readRegistry(request, options);
   if (typeof meta === 'string') return skip(meta);
@@ -100,6 +109,9 @@ async function collectOne(request: ChangeRequest, options: ChangesOptions): Prom
     entries.push({ source: 'release', url: r.url, version: r.version, title: clean(r.title).slice(0, 200), body });
   }
   if (entries.length > 0) return { ...base, repository: slug, status: 'found', entries, truncated: budget.truncated };
+  if (!parseVersion(request.from).ok || !parseVersion(request.to).ok) {
+    return { ...base, repository: slug, status: 'none', reason: 'no releases in range, and the changelog is read only for semver versions', entries: [], truncated: false };
+  }
 
   const log = await readChangelog(repo, meta.directory, request, options);
   if (typeof log === 'string') return { ...base, repository: slug, status: 'none', reason: log, entries: [], truncated: false };
@@ -190,6 +202,7 @@ export function normaliseGitHubUrl(raw: unknown, shorthand = false): GitHubRepo 
   const [owner, rawRepo] = path.split(/[/#?]/);
   const repo = (rawRepo ?? '').replace(/\.git$/i, '');
   if (!owner || !GH_PART.test(owner) || !GH_PART.test(repo) || repo === '.' || repo === '..') return null;
+  if (NOT_OWNERS.has(owner.toLowerCase())) return null;
   return { owner, repo };
 }
 
@@ -203,7 +216,7 @@ async function readRegistry(request: ChangeRequest, options: ChangesOptions): Pr
   if (request.ecosystem === 'npm') {
     if (!NPM_NAME.test(request.name) || request.name.length > 214) return 'not a valid npm package name';
     const base = (options.npmRegistry ?? 'https://registry.npmjs.org').replace(/\/+$/, '');
-    const res = await getJson(options.http, `${base}/${request.name.replace('/', '%2F')}/${encodeURIComponent(request.to)}`, {});
+    const res = await readJson(registryGet(options.http, `${base}/${request.name.replace('/', '%2F')}/${encodeURIComponent(request.to)}`));
     if ('error' in res) return `registry: ${res.error}`;
     const repository = isRecord(res.value) ? res.value['repository'] : undefined;
     if (typeof repository === 'string') return { repository: normaliseGitHubUrl(repository, true), directory: null };
@@ -215,7 +228,7 @@ async function readRegistry(request: ChangeRequest, options: ChangesOptions): Pr
   }
   if (!PYPI_NAME.test(request.name)) return 'not a valid PyPI project name';
   const base = (options.pypiBase ?? 'https://pypi.org').replace(/\/+$/, '');
-  const res = await getJson(options.http, `${base}/pypi/${encodeURIComponent(request.name)}/${encodeURIComponent(request.to)}/json`, {});
+  const res = await readJson(registryGet(options.http, `${base}/pypi/${encodeURIComponent(request.name)}/${encodeURIComponent(request.to)}/json`));
   if ('error' in res) return `registry: ${res.error}`;
   const info = isRecord(res.value) && isRecord(res.value['info']) ? res.value['info'] : {};
   const urls = isRecord(info['project_urls']) ? Object.entries(info['project_urls']) : [];
@@ -245,7 +258,8 @@ async function readReleases(request: ChangeRequest, repo: GitHubRepo, options: C
   const api = (options.githubApi ?? 'https://api.github.com').replace(/\/+$/, '');
   const found: { parsed: unknown; release: Release }[] = [];
   for (let page = 1; page <= MAX_RELEASE_PAGES; page++) {
-    const res = await getJson(options.http, `${api}/repos/${repo.owner}/${repo.repo}/releases?per_page=100&page=${page}`, githubHeaders(options.token));
+    const url = `${api}/repos/${repo.owner}/${repo.repo}/releases?per_page=100&page=${page}`;
+    const res = await readJson(githubGet(options.http, api, url, githubHeaders(options.token)));
     if ('error' in res && res.error === 'HTTP 404') break;
     if ('error' in res) return `releases: ${res.error}`;
     const list = res.value;
@@ -295,11 +309,8 @@ async function readChangelog(repo: GitHubRepo, directory: string | null, request
   const paths = directory === null ? ['CHANGELOG.md'] : [`${directory}/CHANGELOG.md`, 'CHANGELOG.md'];
   for (const path of paths) {
     const encoded = path.split('/').map(encodeURIComponent).join('/');
-    const res = await options.http.request({
-      method: 'GET',
-      url: `${api}/repos/${repo.owner}/${repo.repo}/contents/${encoded}`,
-      headers: { ...githubHeaders(options.token), accept: 'application/vnd.github.raw+json' },
-    });
+    const url = `${api}/repos/${repo.owner}/${repo.repo}/contents/${encoded}`;
+    const res = await githubGet(options.http, api, url, { ...githubHeaders(options.token), accept: 'application/vnd.github.raw+json' });
     if (!res.ok) return `changelog: ${res.error.message}`;
     if (res.value.status === 404) continue;
     if (res.value.status !== 200) return `changelog: HTTP ${res.value.status}`;
@@ -319,9 +330,36 @@ function githubHeaders(token: string | undefined): Record<string, string> {
   };
 }
 
-/** GET and parse JSON; `error` is the problem ("HTTP 404", a transport error). */
-async function getJson(http: HttpClient, url: string, headers: Record<string, string>): Promise<{ readonly error: string } | { readonly value: unknown }> {
-  const res = await http.request({ method: 'GET', url, headers: { accept: 'application/json', 'user-agent': 'bumpfix', ...headers } });
+type Pending = ReturnType<HttpClient['request']>;
+
+function registryGet(http: HttpClient, url: string): Pending {
+  return http.request({ method: 'GET', url, headers: { accept: 'application/json', 'user-agent': 'bumpfix' } });
+}
+
+/**
+ * GET on the GitHub API, following up to {@link MAX_REDIRECTS} redirects whose target is on the
+ * API's own origin (so the token stays there). Any other redirect is returned as it is.
+ */
+async function githubGet(http: HttpClient, api: string, url: string, headers: Record<string, string>): Pending {
+  const origin = new URL(api).origin;
+  let target = url;
+  for (let hop = 0; ; hop++) {
+    const res = await http.request({ method: 'GET', url: target, headers });
+    if (!res.ok || !REDIRECTS.has(res.value.status) || hop === MAX_REDIRECTS) return res;
+    let next: URL;
+    try {
+      next = new URL(res.value.headers['location'] ?? '', target);
+    } catch {
+      return res;
+    }
+    if (next.origin !== origin) return res;
+    target = next.href;
+  }
+}
+
+/** Awaits a GET and parses JSON; `error` is the problem ("HTTP 404", a transport error). */
+async function readJson(pending: Pending): Promise<{ readonly error: string } | { readonly value: unknown }> {
+  const res = await pending;
   if (!res.ok) return { error: res.error.message };
   const response: HttpResponse = res.value;
   if (response.status !== 200) return { error: `HTTP ${response.status}` };

@@ -125,3 +125,84 @@ test('normaliseGitHubUrl accepts GitHub forms only', () => {
   }
   assert.deepEqual(normaliseGitHubUrl('acme/lib', true), { owner: 'acme', repo: 'lib' });
 });
+
+test('a renamed repository: API redirects are followed on the API origin only', async () => {
+  const moved = 'https://api.github.com/repositories/7/releases?per_page=100&page=1';
+  const client = new FakeHttpClient((req: HttpRequest) => {
+    if (req.url === 'https://registry.npmjs.org/lib/3.0.0') return jsonResponse(200, { repository: 'acme/lib' });
+    if (req.url === RELEASES) return { status: 301, headers: { location: moved }, body: '' };
+    if (req.url === moved) return jsonResponse(200, [rel('v3.0.0', 'moved')]);
+    return jsonResponse(404, {});
+  });
+  const res = await collectChanges([{ ecosystem: 'npm', name: 'lib', from: '2.0.0', to: '3.0.0' }], opts(client));
+  assert.ok(res.ok);
+  assert.deepEqual(res.value[0]?.entries.map((e) => e.body), ['moved']);
+  assert.equal(client.requests[2]?.url, moved);
+  assert.equal(client.requests[2]?.headers?.['authorization'], 'Bearer ghs_token');
+
+  const away = new FakeHttpClient((req: HttpRequest) => {
+    if (req.url.startsWith('https://registry.npmjs.org/')) return jsonResponse(200, { repository: 'acme/lib' });
+    return { status: 302, headers: { location: 'https://evil.test/releases' }, body: '' };
+  });
+  const off = await collectChanges([{ ecosystem: 'npm', name: 'lib', from: '2.0.0', to: '3.0.0' }], opts(away));
+  assert.ok(off.ok);
+  assert.equal(off.value[0]?.status, 'skipped');
+  assert.match(off.value[0]?.reason ?? '', /HTTP 302/);
+  assert.equal(away.requests.some((r) => r.url.startsWith('https://evil.test')), false);
+});
+
+test('PyPI changelog: used for semver versions, not requested for other PEP 440 versions', async () => {
+  const meta = { info: { project_urls: { Source: 'https://github.com/acme/lib' } } };
+  const changelog = '# Changelog\n\n## 2.0.0\n\n- new\n\n## 1.9.0\n\n- old\n';
+  const client = server({
+    'https://pypi.org/pypi/acme-lib/2.0.0/json': meta,
+    'https://pypi.org/pypi/acme-lib/2.0/json': meta,
+    [RELEASES]: [],
+    'https://api.github.com/repos/acme/lib/contents/CHANGELOG.md': changelog,
+  });
+  const semver = await collectChanges([{ ecosystem: 'pypi', name: 'acme-lib', from: '1.9.0', to: '2.0.0' }], opts(client));
+  assert.ok(semver.ok);
+  assert.deepEqual(semver.value[0]?.entries.map((e) => [e.source, e.version]), [['changelog', '2.0.0']]);
+  const before = client.requests.length;
+  const pep = await collectChanges([{ ecosystem: 'pypi', name: 'acme-lib', from: '1.9', to: '2.0' }], opts(client));
+  assert.ok(pep.ok);
+  assert.equal(pep.value[0]?.status, 'none');
+  assert.match(pep.value[0]?.reason ?? '', /only for semver versions/);
+  assert.equal(client.requests.slice(before).some((r) => r.url.includes('/contents/')), false);
+});
+
+test('GitHub pages that are not repositories, such as a Funding link, are not used', async () => {
+  for (const u of ['https://github.com/sponsors/acme', 'https://github.com/orgs/acme', 'https://github.com/Users/acme']) assert.equal(normaliseGitHubUrl(u), null, u);
+  const client = server({ 'https://pypi.org/pypi/acme-lib/2.0.0/json': { info: { home_page: 'https://acme.dev', project_urls: { Homepage: 'https://acme.dev', Funding: 'https://github.com/sponsors/acme' } } } });
+  const res = await collectChanges([{ ecosystem: 'pypi', name: 'acme-lib', from: '1.0.0', to: '2.0.0' }], opts(client));
+  assert.ok(res.ok);
+  assert.equal(res.value[0]?.status, 'skipped');
+  assert.match(res.value[0]?.reason ?? '', /no github\.com repository/);
+  assert.equal(client.requests.length, 1);
+});
+
+test('C1 controls, bidi marks and line separators are removed from titles and bodies', async () => {
+  const hidden = '\u009b31m\u0085\u200e\u200f\u061c\u2028\u2029\ufeff';
+  const client = server({
+    'https://registry.npmjs.org/lib/3.0.0': { repository: 'acme/lib' },
+    [RELEASES]: [rel('v3.0.0', `a${hidden}b\tc\nd`, { name: `T${hidden}itle` })],
+  });
+  const res = await collectChanges([{ ecosystem: 'npm', name: 'lib', from: '2.0.0', to: '3.0.0' }], opts(client));
+  assert.ok(res.ok);
+  assert.deepEqual(res.value[0]?.entries.map((e) => [e.title, e.body]), [['T31mitle', 'a31mb\tc\nd']]);
+});
+
+test('a downgrade or an unchanged version is skipped without any request', async () => {
+  const client = server({});
+  const res = await collectChanges(
+    [
+      { ecosystem: 'npm', name: 'lib', from: '3.0.0', to: '2.0.0' },
+      { ecosystem: 'npm', name: 'lib', from: '2.0.0', to: '2.0.0' },
+      { ecosystem: 'pypi', name: 'acme-lib', from: '2.0', to: '2.0rc1' },
+    ],
+    opts(client),
+  );
+  assert.ok(res.ok);
+  assert.deepEqual(res.value.map((p) => [p.status, p.reason]), Array(3).fill(['skipped', 'to is not newer than from']));
+  assert.equal(client.requests.length, 0);
+});
