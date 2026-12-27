@@ -70,3 +70,10 @@ test('exports the pipeline skeleton', async () => {
   const bumpfix = await import('./index.ts');
   assert.equal(typeof bumpfix.runPipeline, 'function');
 });
+
+test('exports the call-site finder', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.findCallSites, 'function');
+  assert.equal(typeof bumpfix.diagnosticNames, 'function');
+  assert.equal(typeof bumpfix.isScannedPath, 'function');
+});
