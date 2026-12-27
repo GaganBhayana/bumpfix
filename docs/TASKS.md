@@ -114,7 +114,7 @@ Tasks that need forge-core list it as an external dependency. BumpFix runs in th
 - Acceptance: tests for named, default, namespace and renamed imports, the require, dynamic and `export … from` forms, Python `import x.y as z` and `from x import a as b`, imports and identifiers only in comments or strings (not read), and large or pathological input staying linear.
 
 ### BF-015b Call sites from diagnostics over a repository view
-- Status: review (PR #18)
+- Status: done (PR #18)
 - Size: M
 - Depends on: BF-015
 - Goal: `src/context/callsites.ts` takes diagnostics, the bumped package names and a read-only view of the repository (`list()` and `read(path)`, injected, possibly async) and returns where the packages are imported in JS/TS and Python files (through BF-015) and the call sites (file, line, short snippet) of identifiers named in the diagnostics: uses of imported names including renamed ones (a use of `b` from `import { a as b }` or `from x import a as b` refers to `a`), namespace and module members (`ns.a`, `z.a`) and property accesses `.a` in files that import the package. Diagnostics name identifiers only in message text, so names come from quoted identifiers and phrases such as `x is not a function`. Skips `node_modules`, vendored and generated paths, reads files named in diagnostics first, caps files read, text scanned per file and results, and reports unreadable, truncated and unread counts instead of throwing. Snippets are one short line without control or bidi characters, since they reach PR comments.
