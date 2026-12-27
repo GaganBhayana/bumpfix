@@ -1,3 +1,4 @@
+import { builtinModules } from 'node:module';
 import type { ParseResult } from '../version/semver.ts';
 import {
   isPropertyName,
@@ -124,15 +125,22 @@ const NOT_API = new Set([
   'string', 'number', 'boolean', 'bigint', 'symbol', 'object', 'any', 'unknown', 'never', 'void',
   'undefined', 'null', 'true', 'false', 'this', 'None', 'True', 'False', 'self',
 ]);
-const IGNORED_DIRS = new Set([
+// Dependency and VCS directories: never read, even when a diagnostic names a file in one.
+const DEPENDENCY_DIRS = new Set([
   'node_modules', 'bower_components', 'jspm_packages', 'vendor', 'vendored', 'third_party', 'third-party',
   '.git', '.hg', '.svn', '.venv', 'venv', '.tox', '.nox', 'site-packages', '__pycache__', '.yarn', '.pnpm-store',
+]);
+// Usually build output or generated code: skipped unless a diagnostic names the file.
+const OUTPUT_DIRS = new Set([
   'dist', 'build', 'out', 'coverage', '.next', '.nuxt', '.svelte-kit', '.turbo', '.cache', '.output',
   '__generated__', 'generated',
 ]);
 const GENERATED_FILE = /\.(?:min|bundle|generated|gen)\.[^./]+$|_pb2(?:_grpc)?\.pyi?$/;
 const JS_FILE = /\.[cm]?[jt]sx?$/;
 const PY_FILE = /\.pyi?$/;
+/** What `@types/node` describes: modules imported as `node:x`, or by their bare built-in name. */
+const NODE_BUILTINS = new Set(builtinModules);
+const NODE_TYPES = '@types/node';
 
 /**
  * Takes identifiers from diagnostic messages, which name APIs only in their text: every
@@ -186,20 +194,31 @@ export function snippetAt(text: string, at: number): string {
   return `${cutStart}${clean}${cutEnd}`;
 }
 
-function packageMatchers(packages: readonly string[]): { js: PackageMatcher; python: PackageMatcher; needles: string[] } {
-  // `@types/a` is imported as `a`, `@types/s__a` as `@s/a`.
+interface Matchers {
+  readonly js: PackageMatcher;
+  readonly python: PackageMatcher;
+  /** Text one of the packages' module names contains; a file holding none imports none of them. */
+  readonly needles: readonly string[];
+  /** True when every JS/TS file must be lexed, because built-in modules such as `fs` match. */
+  readonly everyJsFile: boolean;
+}
+
+function packageMatchers(packages: readonly string[]): Matchers {
+  // `@types/a` is imported as `a`, `@types/s__a` as `@s/a`; `@types/node` as Node's built-ins.
   const jsNames = packages.map((p) => (p.startsWith('@types/') ? p.slice(7).replace(/^(.+?)__/, '@$1/') : p));
   const pyNames = packages.map((p) => p.toLowerCase().replace(/-/g, '_'));
+  const nodeTypes = packages.indexOf(NODE_TYPES);
   const js: PackageMatcher = (spec) => {
-    const i = jsNames.findIndex((n) => spec === n || spec.startsWith(`${n}/`));
-    return i < 0 ? null : packages[i]!;
+    const i = jsNames.findIndex((n, j) => j !== nodeTypes && (spec === n || spec.startsWith(`${n}/`)));
+    if (i >= 0) return packages[i]!;
+    return nodeTypes >= 0 && (spec.startsWith('node:') || NODE_BUILTINS.has(spec)) ? NODE_TYPES : null;
   };
   const python: PackageMatcher = (module) => {
     const lower = module.toLowerCase();
     const i = pyNames.findIndex((n) => lower === n || lower.startsWith(`${n}.`));
     return i < 0 ? null : packages[i]!;
   };
-  return { js, python, needles: [...jsNames, ...pyNames] };
+  return { js, python, needles: [...jsNames, ...pyNames], everyJsFile: nodeTypes >= 0 };
 }
 
 function validate(diagnostics: unknown, packages: unknown, repo: unknown): string | null {
@@ -210,7 +229,8 @@ function validate(diagnostics: unknown, packages: unknown, repo: unknown): strin
     return `packages must be an array of at most ${MAX_PACKAGES} names`;
   }
   for (const p of packages) {
-    if (typeof p !== 'string' || p.length === 0 || p.length > 214 || /\s/.test(p) || HIDDEN.test(p)) {
+    // A leading `.` or `/`, or a `\`, would match relative and absolute module paths; npm and PyPI allow none.
+    if (typeof p !== 'string' || p.length === 0 || p.length > 214 || /^[./]|[\s\\]/.test(p) || HIDDEN.test(p)) {
       return `invalid package name ${JSON.stringify(String(p).slice(0, 80))}`;
     }
   }
@@ -225,33 +245,50 @@ function positiveInt(value: number | undefined, fallback: number, name: string):
   return value;
 }
 
-/** True for a path the finder reads: a JS/TS or Python file outside dependency, vendored and generated directories. */
+/**
+ * True for a path the finder reads: a JS/TS or Python file outside dependency, vendored, build
+ * output and generated directories, and not itself a generated or minified file. A file named
+ * in a diagnostic is also read when it is only in an output or generated location.
+ */
 export function isScannedPath(path: string): boolean {
-  if (!JS_FILE.test(path) && !PY_FILE.test(path)) return false;
-  const parts = path.split(/[\\/]/);
-  return !parts.some((part) => IGNORED_DIRS.has(part)) && !GENERATED_FILE.test(parts.at(-1)!);
+  return pathKind(path) === 'scanned';
 }
 
-/** Orders candidate paths: files named in diagnostics first, then the rest sorted. */
+/** `scanned`; `named-only` (output or generated: read only when a diagnostic names it); `skipped`. */
+function pathKind(path: string): 'scanned' | 'named-only' | 'skipped' {
+  if (!JS_FILE.test(path) && !PY_FILE.test(path)) return 'skipped';
+  const parts = path.split(/[\\/]/);
+  if (parts.some((part) => DEPENDENCY_DIRS.has(part))) return 'skipped';
+  return parts.some((part) => OUTPUT_DIRS.has(part)) || GENERATED_FILE.test(parts.at(-1)!) ? 'named-only' : 'scanned';
+}
+
+/** Orders candidate paths: files named in diagnostics first (output and generated ones too), then the scanned rest sorted. */
 function candidates(
   listed: readonly unknown[],
   diagnostics: readonly CallSiteDiagnostic[],
 ): { paths: string[]; refused: number } {
   let refused = 0;
-  const valid = new Set<string>();
+  const scanned = new Set<string>();
+  // Paths a diagnostic may name: the scanned ones plus output and generated files.
+  const nameable = new Set<string>();
   for (const p of listed) {
-    if (typeof p !== 'string' || p.length === 0 || p.length > MAX_PATH_LENGTH || HIDDEN.test(p)) refused += 1;
-    else if (isScannedPath(p)) valid.add(p);
+    if (typeof p !== 'string' || p.length === 0 || p.length > MAX_PATH_LENGTH || HIDDEN.test(p)) {
+      refused += 1;
+      continue;
+    }
+    const kind = pathKind(p);
+    if (kind !== 'skipped') nameable.add(p);
+    if (kind === 'scanned') scanned.add(p);
   }
   const first = new Set<string>();
   const seen = new Set<string>();
   for (const { file } of diagnostics.slice(0, MAX_CALLSITE_DIAGNOSTICS)) {
     if (typeof file !== 'string' || seen.has(file)) continue;
     seen.add(file);
-    const path = listedPath(file, valid);
+    const path = listedPath(file, nameable);
     if (path !== null) first.add(path);
   }
-  const rest = [...valid].filter((p) => !first.has(p)).sort();
+  const rest = [...scanned].filter((p) => !first.has(p)).sort();
   return { paths: [...first, ...rest], refused };
 }
 
@@ -285,12 +322,14 @@ function listedPath(file: string, listed: ReadonlySet<string>): string | null {
  * property accesses `.a` on any value in a file that imports a package. Matching is lexical
  * and linear: comments and strings never match, scopes and shadowing are not tracked, and
  * import lines are not uses. Python packages match by module name (lowercase, `-` as `_`), so
- * pass the import name when it differs (`yaml` for `PyYAML`). Skips `node_modules`, vendored
- * and generated paths (see {@link isScannedPath}); reads at most `maxFiles` files, files named
- * in diagnostics first (an absolute CI path matches the listed path it ends with), and scans
- * at most `maxFileLength` of each. Names, code text and snippets carry no control, format
- * (bidi, zero-width) or line-separator characters. Fails only for invalid input or a failing
- * `list`.
+ * pass the import name when it differs (`yaml` for `PyYAML`); `@types/node` matches Node's
+ * built-in modules (`node:fs`, `fs`, `fs/promises`). Package names starting with `.` or `/`
+ * are refused. Skips `node_modules`, vendored and generated paths (see {@link isScannedPath}),
+ * but reads a file named in a diagnostic even in an output or generated location (never in a
+ * dependency directory). Reads at most `maxFiles` files, files named in diagnostics first (an
+ * absolute CI path matches the listed path it ends with), and scans at most `maxFileLength` of
+ * each. Names, code text and snippets carry no control, format (bidi, zero-width) or
+ * line-separator characters. Fails only for invalid input or a failing `list`.
  */
 export async function findCallSites(
   diagnostics: readonly CallSiteDiagnostic[],
@@ -385,7 +424,7 @@ class Scan {
   private scanText(path: string, text: string): void {
     const python = PY_FILE.test(path);
     const lower = python ? text.toLowerCase() : text;
-    if (!this.matchers.needles.some((n) => lower.includes(n))) return;
+    if (!(this.matchers.everyJsFile && !python) && !this.matchers.needles.some((n) => lower.includes(n))) return;
     const tokens = python ? lexPython(text) : lexJs(text);
     const found = python ? readPythonImports(tokens, this.matchers.python) : readJsImports(tokens, this.matchers.js);
     for (const s of found.statements) {

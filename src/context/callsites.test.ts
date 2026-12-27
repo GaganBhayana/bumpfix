@@ -352,3 +352,49 @@ test('scanning a large file stays linear', async () => {
   assert.equal(report.callSites.length, 15_000 * 3);
   assert.equal(report.imports.length, 15_000);
 });
+
+test('@types/node matches imports of Node built-in modules', async () => {
+  const tree = {
+    'src/a.ts': "import { readFileSync } from 'node:fs';\nimport fs from 'fs';\nimport { readFile } from 'fs/promises';\nreadFileSync('x'); fs.readFileSync('y');",
+    'src/b.ts': "import { readFileSync } from 'fs-extra';\nreadFileSync('z');",
+  };
+  const report = await find(tree, ['@types/node'], ["Property 'readFileSync' does not exist on type 'typeof import(\"fs\")'."]);
+  assert.deepEqual(
+    report.imports.map((i) => `${i.file}:${i.line} ${i.specifier} ${i.package}`),
+    ['src/a.ts:1 node:fs @types/node', 'src/a.ts:2 fs @types/node', 'src/a.ts:3 fs/promises @types/node'],
+  );
+  assert.deepEqual(sites(report), ['src/a.ts:4:1 readFileSync binding readFileSync', 'src/a.ts:4:20 readFileSync member fs.readFileSync']);
+});
+
+test('refuses package names that would match relative or absolute module paths', async () => {
+  const view = repo({ 'src/a.ts': "import { helper } from './util';\nhelper();" });
+  for (const name of ['.', '..', './util', '/abs', 'a\\b']) {
+    const result = await findCallSites([diag("'helper'")], [name], view);
+    assert.equal(result.ok, false, name);
+  }
+  assert.deepEqual(view.reads, []);
+});
+
+test('reads a file named in a diagnostic under an output or generated path, never under a dependency path', async () => {
+  const code = "import webpack from 'webpack';\nwebpack.optimize.x;";
+  const tree: Tree = {
+    'build/webpack.config.ts': code,
+    'src/generated/api.ts': code,
+    'dist/other.js': code,
+    'node_modules/webpack/types.d.ts': code,
+    'packages/a/vendor/w.ts': code,
+  };
+  const view = repo(tree);
+  const diagnostics = [
+    diag("Property 'optimize' does not exist", '/home/runner/work/r/r/build/webpack.config.ts'),
+    diag("Property 'optimize' does not exist", 'src/generated/api.ts'),
+    diag("Property 'optimize' does not exist", 'node_modules/webpack/types.d.ts'),
+    diag("Property 'optimize' does not exist", 'packages/a/vendor/w.ts'),
+  ];
+  const result = await findCallSites(diagnostics, ['webpack'], view);
+  assert.ok(result.ok);
+  // Only the named output and generated files; dist/other.js is still skipped, and no dependency path is read.
+  assert.deepEqual(view.reads, ['build/webpack.config.ts', 'src/generated/api.ts']);
+  assert.deepEqual(sites(result.value), ['build/webpack.config.ts:2:1 optimize member webpack.optimize', 'src/generated/api.ts:2:1 optimize member webpack.optimize']);
+  assert.equal(isScannedPath('build/webpack.config.ts'), false);
+});
