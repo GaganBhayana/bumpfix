@@ -155,6 +155,38 @@ Tasks that need forge-core list it as an external dependency. BumpFix runs in th
 - Goal: `action.yml` and `src/action/main.ts` run the pipeline in the user's workflow on `workflow_run` (completed, failure) or `pull_request`, reading the event payload and `GITHUB_TOKEN` from the environment. It only acts when the PR's branch belongs to the same repository, logs no token or log text, and exits 0 with a summary when there is nothing to fix. `docs/` gets a workflow example with the least permissions it needs (`contents: write`, `pull-requests: write`, `actions: read`, `checks: read`).
 - Acceptance: tests that run the entry with fake event payloads for a red upgrade PR, a fork PR (skipped), a non-upgrade PR and a missing token.
 
+## M2 Launch (target 12 Apr 2027)
+
+PLAN's M2 scope: Python support, the recipe site, 20 real fixes as case studies, and the launch. The real fixes need real upgrade PRs, so the tasks here build what records and shows them; finding and running the fixes stays with the owner.
+
+### BF-020 PEP 440 specifiers and Python recipes
+- Status: todo
+- Size: M
+- Depends on: BF-003, BF-009
+- Goal: `src/version/pep440.ts` gains `parseSpecifier(text)` and `satisfiesPep440(version, specifier)` for PEP 440 specifier sets (`>=1.4,<2`, `~=2.1`, `==1.*`, `!=1.5.0`, `===`, with pre-releases excluded unless the specifier names one, as PEP 440 says). Recipes get an optional `ecosystem` (`npm` by default, or `python`); a Python recipe's `from` and `to` are specifier sets and its `package` is a PyPI name compared after PEP 503 normalisation (`Foo_Bar` matches `foo-bar`). `matchRecipes` uses the ranges of the recipe's own ecosystem and never matches a Python bump to an npm recipe or the reverse. PLAN's recipe format section is updated, and one Python recipe for a documented breaking change is added to `recipes/`, with the migration guide in `docs` and `evidence` left empty until a real fix exists.
+- Acceptance: table tests for each operator, wildcard and compatible-release edge cases (`~=2.1` vs `2.2`, `~=2.1.0` vs `2.2`), pre-releases, invalid specifiers refused with a message that does not quote more than a capped part of the input, PEP 503 name matching, and an npm and a Python recipe for the same name that only match their own ecosystem.
+
+### BF-021 mypy and ESLint log parsers
+- Status: todo
+- Size: M
+- Depends on: BF-005
+- Goal: PLAN's functional requirement 3 lists mypy and ESLint, which M0 did not cover. `src/logs/mypy.ts` reads `path:line[:col]: error: message  [code]` lines (notes attached to the error above them, `Found N errors` summaries ignored) and `src/logs/eslint.ts` reads the default `stylish` output (a file line, then `line:col  error|warning  message  rule`) and the `unix` formatter. Both produce the same diagnostic shape as the tsc parser (file relative to the repository root through `repoPath`, line, column, code, message), with Actions timestamps and colour codes removed by `cleanLogLine`, the same length and count caps, and no regular expression that can backtrack on long lines. `mypy` and `eslint` become recipe symptom tools, and `collectFailingLogs` (BF-013) runs both parsers.
+- Acceptance: fixtures in `test/fixtures/mypy/` and `test/fixtures/eslint/` recorded from each tool's documented output, with tests for errors with and without columns and codes, notes, warnings (kept with their severity, not counted as failures), absolute CI paths, a 1 MB line and a log over the cap.
+
+### BF-022 Recipe site generator
+- Status: todo
+- Size: M
+- Depends on: BF-009, BF-020
+- Goal: `src/site/build.ts` and `npm run site` turn `recipes/*.json` into a static site in `site/` (not committed): an index grouped by package, one page per recipe (title, package, ecosystem, version ranges, symptoms, the fix and its evidence and docs links) and a `recipes.json` with every published recipe for tools. Pages are plain HTML and CSS with no scripts and no third-party requests; every recipe field is escaped, links are kept only when they are `https`, and file names come from recipe ids only after they pass the BF-009 id check. Recipes in `recipes/candidates/` are never published. Publishing the site (for example GitHub Pages) stays with the owner.
+- Acceptance: tests build the site from fixture recipes and check the page list, escaping of a recipe with HTML, `javascript:` and bidi text in its fields, that no page contains `<script` or an `http:` link, and that a candidate recipe is left out.
+
+### BF-023 Case-study records for real fixes
+- Status: todo
+- Size: S
+- Depends on: BF-011, BF-020
+- Goal: the launch bar is 20 real upgrade PRs fixed. `case-studies/<id>.json` records one: the upgrade PR URL, ecosystem, package and versions, the failing diagnostics (counts by tool), the ladder step that fixed it (recipe id, codemod or agent), the checks that passed, the fix commit URL, cost and wall time, and the date. `src/case-studies/validate.ts` checks the format (https github.com URLs only, versions that parse in their ecosystem, a recipe id that exists), and a test validates every committed record. `npm run case-studies` prints the count towards the 20 and a table by package, which the README's launch section and the recipe site (BF-022) show. No records are invented: the folder starts with only a fixture under `test/fixtures/`.
+- Acceptance: tests for a valid record, each refused field, a recipe id that does not exist, and the summary table on fixture records.
+
 ## Documentation (owner request, 25 Dec 2026)
 
 These two tasks belong to no milestone and do not hold up a release. The docs describe the code on `main` when the PR opens. Anything that is not built yet is labelled **Planned** with its task id, and is never shown as working. Commands and code samples in the docs must run against today's code. A chart may only show numbers that a command in this repository printed, with that command, the commit and the date under the chart; with no measured data, there is no chart.
