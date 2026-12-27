@@ -106,6 +106,9 @@ export const MAX_SNIPPET_LENGTH = 160;
 
 const MAX_PACKAGES = 200;
 const MAX_PATH_LENGTH = 4096;
+/** Longest diagnostic file path matched to a listed path, and most trailing segments tried. */
+const MAX_DIAGNOSTIC_PATH_LENGTH = 1024;
+const MAX_SUFFIX_SEGMENTS = 32;
 const MAX_CHAIN = 8;
 /** Longest part of a message searched for names; the parsers cap messages below this. */
 const MAX_MESSAGE_SCAN = 16 * 1024;
@@ -142,7 +145,8 @@ const PY_FILE = /\.pyi?$/;
 export function diagnosticNames(diagnostics: readonly CallSiteDiagnostic[]): string[] {
   const names = new Set<string>();
   const add = (raw: string): void => {
-    if (names.size >= MAX_CALLSITE_NAMES || !DOTTED.test(raw)) return;
+    // ID_Continue admits ZWJ and ZWNJ, which are hidden format characters.
+    if (names.size >= MAX_CALLSITE_NAMES || !DOTTED.test(raw) || HIDDEN.test(raw)) return;
     const name = raw.slice(raw.lastIndexOf('.') + 1);
     if (!NOT_API.has(name)) names.add(name);
   };
@@ -240,12 +244,37 @@ function candidates(
     else if (isScannedPath(p)) valid.add(p);
   }
   const first = new Set<string>();
+  const seen = new Set<string>();
   for (const { file } of diagnostics.slice(0, MAX_CALLSITE_DIAGNOSTICS)) {
-    const path = typeof file === 'string' ? file.replace(/\\/g, '/').replace(/^\.\//, '') : '';
-    if (valid.has(path)) first.add(path);
+    if (typeof file !== 'string' || seen.has(file)) continue;
+    seen.add(file);
+    const path = listedPath(file, valid);
+    if (path !== null) first.add(path);
   }
   const rest = [...valid].filter((p) => !first.has(p)).sort();
   return { paths: [...first, ...rest], refused };
+}
+
+/**
+ * The listed path a diagnostic's file refers to: the path itself, or for an absolute or
+ * prefixed path such as `/home/runner/work/r/r/src/a.ts`, its longest suffix (cut at a `/`)
+ * that is listed. `null` when none is.
+ */
+function listedPath(file: string, listed: ReadonlySet<string>): string | null {
+  if (file.length > MAX_DIAGNOSTIC_PATH_LENGTH) return null;
+  const path = file.replace(/\\/g, '/').replace(/^\.\//, '');
+  if (listed.has(path)) return path;
+  // Suffixes grow as the cut moves left; only the last segments are tried, so a long path
+  // costs a bounded number of lookups.
+  let longest: string | null = null;
+  let cut = path.length;
+  for (let n = 0; n < MAX_SUFFIX_SEGMENTS && cut > 0; n++) {
+    cut = path.lastIndexOf('/', cut - 1);
+    if (cut < 0) break;
+    const suffix = path.slice(cut + 1);
+    if (listed.has(suffix)) longest = suffix;
+  }
+  return longest;
 }
 
 /**
@@ -253,12 +282,15 @@ function candidates(
  * call sites of identifiers named in the diagnostics in those files: uses of local names
  * imported from a package (`b` from `import { a as b }` or `from x import a as b` counts as
  * `a`), members of namespace and module imports (`ns.a`, `z.a` from `import x.y as z`), and
- * property accesses `.a` on any value. Matching is lexical and linear: comments and strings
- * never match, scopes and shadowing are not tracked, and import lines are not uses. Python
- * packages match by module name (lowercase, `-` as `_`), so pass the import name when it
- * differs (`yaml` for `PyYAML`). Skips `node_modules`, vendored and generated paths (see
- * {@link isScannedPath}); reads at most `maxFiles` files, diagnostic files first, and scans
- * at most `maxFileLength` of each. Fails only for invalid input or a failing `list`.
+ * property accesses `.a` on any value in a file that imports a package. Matching is lexical
+ * and linear: comments and strings never match, scopes and shadowing are not tracked, and
+ * import lines are not uses. Python packages match by module name (lowercase, `-` as `_`), so
+ * pass the import name when it differs (`yaml` for `PyYAML`). Skips `node_modules`, vendored
+ * and generated paths (see {@link isScannedPath}); reads at most `maxFiles` files, files named
+ * in diagnostics first (an absolute CI path matches the listed path it ends with), and scans
+ * at most `maxFileLength` of each. Names, code text and snippets carry no control, format
+ * (bidi, zero-width) or line-separator characters. Fails only for invalid input or a failing
+ * `list`.
  */
 export async function findCallSites(
   diagnostics: readonly CallSiteDiagnostic[],
@@ -377,7 +409,8 @@ class Scan {
     const add = (at: Token, name: string, code: string, via: CallSite['via'], pkg: string | null): boolean => {
       if (!this.keep(this.callSites, this.caps.callSites)) return false;
       const snippet = snippetAt(text, at.start);
-      this.callSites.push({ file: path, line: at.line, col: at.col, name, text: code, via, package: pkg, snippet });
+      const clean = code.replace(HIDDEN_ALL, '');
+      this.callSites.push({ file: path, line: at.line, col: at.col, name, text: clean, via, package: pkg, snippet });
       return true;
     };
     for (let i = 0; i < tokens.length; i++) {

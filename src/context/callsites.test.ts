@@ -228,6 +228,32 @@ test('caps files read and reads files named in diagnostics first', async () => {
   assert.equal(result.value.truncated, false);
 });
 
+test('an absolute CI path in a diagnostic is matched to the listed file it ends with', async () => {
+  const tree: Tree = {};
+  for (const name of ['a', 'b', 'c']) tree[`src/${name}.ts`] = "import { a } from 'pkg';\na();";
+  tree['lib/src/c.ts'] = "import { a } from 'pkg';\na();";
+  const view = repo(tree);
+  const diagnostics = [
+    diag("'a'", '/home/runner/work/repo/repo/lib/src/c.ts'),
+    diag("'a'", 'C:\\a\\repo\\src\\b.ts'),
+    diag("'a'", '/home/runner/work/repo/repo/lib/src/c.ts'),
+    diag("'a'", `/${'x/'.repeat(600)}src/a.ts`),
+  ];
+  const result = await findCallSites(diagnostics, ['pkg'], view, { maxFiles: 2 });
+  assert.ok(result.ok);
+  // The longest listed suffix wins (lib/src/c.ts, not src/c.ts); an over-long path is ignored.
+  assert.deepEqual(view.reads, ['lib/src/c.ts', 'src/b.ts']);
+});
+
+test('hidden characters in identifiers never reach names or call-site text', async () => {
+  // ZWJ (U+200D) and ZWNJ (U+200C) are ID_Continue, so they can sit inside identifiers.
+  const names = diagnosticNames([diag("Property 'pa\u200drse' does not exist"), diag("'format'")]);
+  assert.deepEqual(names, ['format']);
+  const report = await find({ 'a.ts': "import * as n\u200cs from 'pkg';\nn\u200cs.format();" }, ['pkg'], ["'format'"]);
+  assert.deepEqual(sites(report), ['a.ts:2:1 format member ns.format']);
+  for (const s of report.callSites) assert.doesNotMatch(`${s.name}${s.text}${s.snippet}`, /[\u200c\u200d]/);
+});
+
 test('caps call sites and imports, marks the report truncated and stops reading when both are full', async () => {
   const tree: Tree = {};
   for (let i = 0; i < 4; i++) tree[`f${i}.ts`] = "import { a } from 'pkg';\na(); a(); a();";
