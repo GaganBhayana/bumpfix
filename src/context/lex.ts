@@ -69,11 +69,14 @@ class Cursor {
 const stringText = (text: string, from: number, to: number): string =>
   to - from > MAX_STRING_TOKEN_TEXT ? '' : text.slice(from, to);
 
-/** Index after a quoted string opened at `open`; an unterminated one ends before the line break. */
+/**
+ * Index after a quoted string opened at `open`; an unterminated one ends before the line break.
+ * A `\\` escapes the next character, or a whole CRLF in a line continuation.
+ */
 function quotedEnd(text: string, open: number, quote: string): number {
   for (let j = open + 1; j < text.length; j++) {
     const ch = text[j];
-    if (ch === '\\') j += 1;
+    if (ch === '\\') j += text.startsWith('\r\n', j + 1) ? 2 : 1;
     else if (ch === quote) return j + 1;
     else if (ch === '\n') return j;
   }
@@ -109,31 +112,38 @@ function regexEnd(text: string, open: number): number {
   return -1;
 }
 
-function regexAllowed(prev: Token | undefined): boolean {
-  if (!prev) return true;
+/** True when a `/` after `prev` starts a regular expression; `opened` is the last template piece that ended in `${`. */
+function regexAllowed(prev: Token | undefined, opened: Token | undefined): boolean {
+  if (!prev || prev === opened) return true;
   if (prev.kind === 'punct') return prev.text !== ')' && prev.text !== ']' && prev.text !== '}';
   return prev.kind === 'name' && REGEX_KEYWORDS.has(prev.text);
 }
 
-/** Lexes a template piece at the cursor (`from` is just after the backtick or `}`). */
-function lexTemplate(c: Cursor, from: number, stack: string[], whole: boolean): void {
+/**
+ * Lexes a template piece at the cursor (`from` is just after the backtick or `}`). Returns the
+ * piece's token when it ends in `${`, so an expression (which may start with a regex) follows.
+ */
+function lexTemplate(c: Cursor, from: number, stack: string[], whole: boolean): Token | undefined {
   const { end, substitution } = templateEnd(c.text, from);
   const text = whole && !substitution ? stringText(c.text, from, end - 1) : '';
   c.push('string', text, end);
-  if (substitution) stack.push('${');
+  if (!substitution) return undefined;
+  stack.push('${');
+  return c.tokens.at(-1);
 }
 
 /**
  * Splits JavaScript or TypeScript source into tokens, dropping comments and keeping string,
  * template and regular expression literals whole, so text inside them never reads as code.
  * Template `${}` expressions are lexed as code. A `/` is a regular expression after an
- * operator, an opening bracket or a keyword such as `return`; an unterminated string ends at
+ * operator, an opening bracket, a `${` or a keyword such as `return`; an unterminated string ends at
  * its line. Linear in the text length.
  */
 export function lexJs(text: string): Token[] {
   const c = new Cursor(text);
   const stack: string[] = [];
   let noRegexBefore = -1;
+  let opened: Token | undefined;
   if (text.startsWith('#!')) c.skipLine();
   while (c.i < text.length) {
     const ch = text[c.i]!;
@@ -147,11 +157,11 @@ export function lexJs(text: string): Token[] {
       const end = quotedEnd(text, c.i, ch);
       const closed = end - 1 > c.i && text[end - 1] === ch;
       c.push('string', stringText(text, c.i + 1, closed ? end - 1 : end), end);
-    } else if (ch === '`') lexTemplate(c, c.i + 1, stack, true);
+    } else if (ch === '`') opened = lexTemplate(c, c.i + 1, stack, true) ?? opened;
     else if (ch === '}' && stack.at(-1) === '${') {
       stack.pop();
-      lexTemplate(c, c.i + 1, stack, false);
-    } else if (ch === '/' && c.i > noRegexBefore && regexAllowed(c.tokens.at(-1))) {
+      opened = lexTemplate(c, c.i + 1, stack, false) ?? opened;
+    } else if (ch === '/' && c.i > noRegexBefore && regexAllowed(c.tokens.at(-1), opened)) {
       const end = regexEnd(text, c.i);
       if (end < 0) {
         // No regex closes on this line, so no later `/` on it starts one either: keeps lexing linear.

@@ -100,6 +100,34 @@ test('reads require, destructuring, members, import-equals, dynamic import and e
   assert.deepEqual(bindings(found), ['whole=*', 'run=run', 'halt=stop', 'opts=opts', 'go=go', 'legacy=*', 'm=*', 'lazy=lazy']);
 });
 
+test('a TypeScript annotation does not hide the bound variable', () => {
+  const found = js(
+    [
+      "const a: Foo = require('pkg');",
+      "let b: Map<string, Set<Foo>> = require('pkg');",
+      "export const c: { run(): void } | null = require('pkg');",
+      "var d: (x: number) => Foo = require('pkg').d;",
+      'const o = cond ? left : right',
+      "e = require('pkg')",
+      'switch (v) { default: f = require(\'pkg\') }',
+    ].join('\n'),
+  );
+  assert.deepEqual(bindings(found), ['a=*', 'b=*', 'c=*', 'd=d', 'e=*', 'f=*']);
+});
+
+test('reads string export names and dynamic imports with attributes', () => {
+  const found = js(
+    [
+      "export { a as \"b-c\", \"d\" as \"e\" } from 'pkg';",
+      "const m = await import('pkg/data', { with: { type: 'json' } });",
+      "import('pkg', opts(1));",
+      "import('pkg', { with: {} };",
+    ].join('\n'),
+  );
+  assert.deepEqual(statements(found), ['1:1 export-from pkg', '2:17 dynamic-import pkg/data', '3:1 dynamic-import pkg']);
+  assert.deepEqual(bindings(found), ['m=*']);
+});
+
 test('marks declaration tokens so they are not read as uses', () => {
   const source = "import { a as b } from 'pkg';\nconst { c } = require('pkg');\nb(c);";
   const tokens = lexJs(source);

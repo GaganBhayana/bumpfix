@@ -1,0 +1,16 @@
+fix(deps): fix the build after upgrading jest, @types/jest
+
+Upgrades:
+- jest ^29.7.0 -> ^30.0.0 (major)
+- @types/jest ^29.5.0 -> (none) (removed)
+
+Diagnostics: 1 before, 1 after.
+
+Steps:
+- recipe jest-29-to-30-removed-matcher-aliases: failed
+- agent agent: refused
+
+Checks:
+- failed: test (npm test)
+
+Automated commit by BumpFix. It never merges; review before merging.

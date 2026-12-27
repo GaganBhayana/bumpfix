@@ -68,14 +68,14 @@ Status values: `todo`, `review (PR #n)`, `done (PR #n)`, `blocked: <reason>`. Si
 - Acceptance: tests with 5 sample recipes in `recipes/` and matching/non-matching diagnostics.
 
 ### BF-010 Anti-cheat verifier
-- Status: todo
+- Status: done (PR #11)
 - Size: M
 - Depends on: none
 - Goal: `src/verify/anticheat.ts` inspects a unified diff and rejects fixes that delete tests, add skips, add `any` casts or `@ts-ignore`/`@ts-expect-error` without a reason comment, or exceed a changed-lines budget.
 - Acceptance: tests for each rule with small diffs.
 
 ### BF-011 Fix summary renderer
-- Status: todo
+- Status: done (PR #14)
 - Size: S
 - Depends on: BF-009, BF-010
 - Goal: `src/report.ts` renders the commit message body and PR comment: bump table, diagnostics before/after, applied recipes or steps, checks run.
@@ -86,31 +86,31 @@ Status values: `todo`, `review (PR #n)`, `done (PR #n)`, `blocked: <reason>`. Si
 Tasks that need forge-core list it as an external dependency. BumpFix runs in the user's own CI (PLAN: privacy), so the entry point is a GitHub Action and code runs with forge-core's local runner inside that job.
 
 ### BF-012 Depend on forge-core; pipeline skeleton
-- Status: todo
+- Status: done (PR #15)
 - Size: M
 - Depends on: BF-004, BF-005; external: forge-core v0.2.0 tag
 - Goal: add forge-core as a Git dependency pinned to a release tag, with the offline setup in `CLAUDE.md` building that tag into `node_modules` (as proof does) and a test that keeps the tag in `package.json` and `CLAUDE.md` equal. `src/pipeline.ts` takes collectors (upgrade PR, failing logs, change context) and steps (fix ladder, verify, report) as interfaces and runs detect → diagnostics → context → fix → verify → report, returning forge-core `Result`s. A PR that is not an upgrade, or whose checks are green, stops early with a reason.
 - Acceptance: pipeline tests with fakes for a red upgrade PR (report produced), a non-upgrade PR and a green upgrade PR (both skipped with a reason); `npm install && npm run check` green in CI with the dependency.
 
 ### BF-013 Fetch failing CI logs and map them to diagnostics
-- Status: todo
+- Status: done (PR #16)
 - Size: M
 - Depends on: BF-006, BF-007, BF-012
 - Goal: `src/collect/logs.ts` lists the failed check runs on the PR's head SHA, finds the Actions jobs behind them and downloads each job log (`GET .../actions/jobs/{id}/logs`, a redirect to a signed URL on another origin, fetched without the GitHub token). Logs are capped (keep the last 2 MiB), passed to every parser (tsc, Jest/Vitest, pytest), and the diagnostics de-duplicated by file, line and code. Checks not run by Actions are reported as "log unavailable", never guessed. Requests go through a small read-only reader on forge-core's HTTP client.
 - Acceptance: tests against forge-core's fake HTTP client for one failed job, several jobs with overlapping diagnostics, an oversized log (tail kept), a non-Actions check and the redirect fetched without `authorization`.
 
 ### BF-014 Release notes and changelogs between versions
-- Status: todo
+- Status: done (PR #17)
 - Size: M
 - Depends on: BF-008, BF-012
 - Goal: `src/collect/changes.ts` finds each bumped package's source repository from registry metadata (npm `repository.url`, PyPI `project_urls`), accepted only when it normalises to a `github.com/<owner>/<repo>` URL, then reads GitHub releases whose tags fall in `(from, to]` (`v1.2.3`, `1.2.3` and monorepo `name@1.2.3` forms), falling back to `CHANGELOG.md` on the default branch through BF-008. All text is untrusted, size-capped per package, and marked with its source URL.
 - Acceptance: tests with fake registry and GitHub responses for npm and PyPI packages, a monorepo tag scheme, no releases (changelog used), a non-GitHub repository (skipped with a reason) and an oversized release body.
 
 ### BF-015 Call-site finder for APIs named in diagnostics
-- Status: review (PR #12)
+- Status: done (PR #12)
 - Size: M
 - Depends on: BF-005, BF-006, BF-007
-- Goal: the lexical layer of the finder (split from BF-015b, as the whole is well over 400 lines). `src/context/lex.ts` splits JS/TS and Python source into tokens in linear time, dropping comments and keeping strings, template and regular expression literals whole so their text never reads as code. `src/context/imports.ts` reads from those tokens where watched packages are imported (through an injected package matcher, so subpaths like `pkg/sub`, `@scope/pkg/x` and `pkg.sub` count) and which local names they bind: ES imports (named, default, namespace, renamed, type-only, side-effect), `export … from`, `require` (plain, destructured, `.member`), TypeScript `import x = require()`, dynamic `import()`, Python `import x.y [as z]` and `from x import a as b` (parenthesised and star; relative imports skipped). Declaration tokens are marked so they are not later read as uses.
+- Goal: the lexical layer of the finder. The call-site search built on it was split off as BF-015b, because the whole is well over 400 lines. `src/context/lex.ts` splits JS/TS and Python source into tokens in linear time, dropping comments and keeping strings, template and regular expression literals whole so their text never reads as code. `src/context/imports.ts` reads from those tokens where watched packages are imported (through an injected package matcher, so subpaths like `pkg/sub`, `@scope/pkg/x` and `pkg.sub` count) and which local names they bind: ES imports (named, default, namespace, renamed, type-only, side-effect), `export … from`, `require` (plain, destructured, `.member`), TypeScript `import x = require()`, dynamic `import()`, Python `import x.y [as z]` and `from x import a as b` (parenthesised and star; relative imports skipped). Declaration tokens are marked so they are not later read as uses.
 - Acceptance: tests for named, default, namespace and renamed imports, the require, dynamic and `export … from` forms, Python `import x.y as z` and `from x import a as b`, imports and identifiers only in comments or strings (not read), and large or pathological input staying linear.
 
 ### BF-015b Call sites from diagnostics over a repository view
@@ -154,3 +154,29 @@ Tasks that need forge-core list it as an external dependency. BumpFix runs in th
 - Depends on: BF-013, BF-017
 - Goal: `action.yml` and `src/action/main.ts` run the pipeline in the user's workflow on `workflow_run` (completed, failure) or `pull_request`, reading the event payload and `GITHUB_TOKEN` from the environment. It only acts when the PR's branch belongs to the same repository, logs no token or log text, and exits 0 with a summary when there is nothing to fix. `docs/` gets a workflow example with the least permissions it needs (`contents: write`, `pull-requests: write`, `actions: read`, `checks: read`).
 - Acceptance: tests that run the entry with fake event payloads for a red upgrade PR, a fork PR (skipped), a non-upgrade PR and a missing token.
+
+## Documentation (owner request, 25 Dec 2026)
+
+These two tasks belong to no milestone and do not hold up a release. The docs describe the code on `main` when the PR opens. Anything that is not built yet is labelled **Planned** with its task id, and is never shown as working. Commands and code samples in the docs must run against today's code. A chart may only show numbers that a command in this repository printed, with that command, the commit and the date under the chart; with no measured data, there is no chart.
+
+### BF-D1 Onboarding docs
+- Status: todo
+- Size: M
+- Depends on: none
+- Goal: a README "Quick start" that runs today's library on sample input: parse a failing `tsc` log with `parseTscLog`, find the bump in a `package.json` diff with `diffPackageJsonText`, match a recipe from `recipes/` with `matchRecipes`, and check a fix diff with `verifyFixDiff`. New pages in `docs/`, linked from the README:
+  - `getting-started.md`: Node 22.18+, running from source, and what each module does.
+  - `configuration.md`: the recipe format and anti-cheat defaults such as the 300-line diff budget, from PLAN.md.
+  - `troubleshooting.md`: log lines that are not recognised, a recipe that fails validation, and anti-cheat refusals with their reasons.
+  - `architecture.md`: Mermaid diagrams of the modules and of the fix ladder (detect bump → parse CI log → gather context → recipes → codemods → agent → verify → commit).
+  Fetching CI logs, changelogs, the fix loop, commits and the Action (BF-012 to BF-019) are labelled Planned.
+- Acceptance: a test checks every relative link and anchor in `README.md` and `docs/`. Each Mermaid block uses `flowchart`, `sequenceDiagram`, `classDiagram` or `stateDiagram-v2`, and the PR says it rendered with `mmdc`. Every code sample is a file (for example `examples/*.ts` with fixtures in `test/fixtures/`) run by a test.
+
+### BF-D2 Use-case guide
+- Status: todo
+- Size: M
+- Depends on: none
+- Goal: `docs/use-cases.md`, linked from the README:
+  - **Individual developer:** a Renovate or Dependabot major bump that turns CI red; today they can classify the bump, parse the failure and look up a matching recipe.
+  - **Enterprise team:** many repositories with long-open upgrade PRs; they use the anti-cheat verifier as a gate on human or agent fixes and add recipes to a shared library.
+  Each scenario has an example that runs today, rollout steps, and the permissions BF-019 plans (`contents: write`, `pull-requests: write`, `actions: read`, `checks: read`), clearly labelled Planned. Security notes cover that BumpFix never merges and that recipes are untrusted contributed text. Charts follow the section rule above (for example recipe counts per package from `recipes/`).
+- Acceptance: the examples are files run by a test. Every Planned item names its task id. Links are checked as in BF-D1.

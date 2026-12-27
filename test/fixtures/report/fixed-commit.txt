@@ -1,0 +1,16 @@
+fix(deps): fix the build after upgrading next
+
+Upgrades:
+- next 14.2.3 -> 15.0.0 (major)
+
+Diagnostics: 2 before, 0 after.
+
+Steps:
+- recipe next-14-to-15-async-request-apis: applied
+
+Checks:
+- passed: build (npm run build --if-present)
+- passed: typecheck (npx tsc --noEmit)
+- passed: test (npm test)
+
+Automated commit by BumpFix. It never merges; review before merging.

@@ -43,6 +43,8 @@ upgrade PR + red CI ─► detect bump ─► parse CI log ─► gather context
 
 Pure logic (`src/bump/`, `src/logs/`, `src/changelog/`, `src/recipes/`, `src/verify/`) is unit-tested offline; I/O runs on forge-core.
 
+forge-core is the one runtime dependency: a Git dependency pinned to a release tag (`package.json`, with the offline build in `CLAUDE.md`), for its `Result` type now and its HTTP client, local runner and model layer in M1. `src/pipeline.ts` (`runPipeline`) runs detect → diagnostics → context → fix → verify → report over injected collectors and steps, and stops early with a reason for a PR that is not an upgrade or whose checks are not failing. `src/collect/logs.ts` (`collectFailingLogs`) lists the failed check runs on the head commit, downloads each GitHub Actions job log (the signed redirect is fetched without the token), keeps the last 2 MiB (a log over the HTTP client's response limit, 10 MB by default in forge-core's fetch client, is reported unavailable instead, since the client reads bodies whole), runs the tsc, Jest/Vitest and pytest parsers and de-duplicates diagnostics by file, line and code; checks not run by Actions are reported as "log unavailable". `src/collect/changes.ts` (`collectChanges`) finds each bumped package's github.com repository from npm or PyPI metadata, reads GitHub releases whose tags fall in `(from, to]` (`v1.2.3`, `1.2.3`, `name@1.2.3`) and falls back to `CHANGELOG.md` on the default branch (semver versions only, since the changelog extractor reads semver; a PyPI bump such as `1.9` to `2.0` gets release notes only), following GitHub API redirects for renamed repositories within the API origin; the text is untrusted, capped per package and tagged with its source URL.
+
 Call sites of APIs named in errors are found lexically, not with a parser, so no runtime dependency is needed: `src/context/lex.ts` tokenises JS/TS and Python in linear time, dropping comments and keeping string, template and regular expression literals whole, and `src/context/imports.ts` reads the imports of the bumped packages and the local names they bind from those tokens. `src/context/callsites.ts` walks the repository through an injected read-only view (`list()`, `read(path)`) and reports uses of those names, their members (`ns.a`) and property accesses `.a` for identifiers named in diagnostics. Diagnostics carry names only in message text, so names come from quoted identifiers and phrases such as `x is not a function`. Files, text per file and results are capped, and snippets are one short line without control or bidi characters because they reach PR comments. Scopes and shadowing are not tracked.
 
 ## Recipe format
@@ -81,3 +83,15 @@ Recipes live in `recipes/<id>.json`, one per file. They are JSON rather than YAM
 | M1 Fix loop | Mar 2027 | GitHub wiring, context gathering, fix ladder with agent, commit + summary |
 | M2 Launch | 12 Apr 2027 | Python support, recipe site, 20 real fixes as case studies, launch |
 | M3 After launch | Q2–Q3 2027 | More ecosystems, batch mode, weekly ecosystem report |
+
+## Anti-cheat rules
+
+A fix is refused before its checks run (`verifyFixDiff` in `src/verify/anticheat.ts`) when its diff:
+
+- deletes a test file, or renames one out of the test paths;
+- removes a test declaration (`it`/`test`/`describe`, Python `test_*` and `Test*`, Go `Test*`) that it does not add back under the same name;
+- adds a skip, focus or excuse marker (`.skip`, `.only`, `.todo`, `.fails`/`.failing`, `xit`, node:test `skip`/`todo` options, `pytest.mark.skip`/`xfail`, `__test__ = False`, `t.Skip`, runner ignore settings);
+- adds an `any` type in TypeScript, or an `@ts-ignore`/`@ts-expect-error` with no reason after it or `@ts-nocheck` in TypeScript or JavaScript (`checkJs` honours them);
+- changes a binary file, or changes more lines than the budget (300 by default; lockfiles are not counted).
+
+Lines a fix only moves, and markers already on a line it edits, are not findings.

@@ -33,6 +33,13 @@ test('exports changelog section extraction', async () => {
   assert.equal(bumpfix.MAX_CHANGELOG_SECTIONS, 500);
 });
 
+test('exports the anti-cheat verifier', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.verifyFixDiff, 'function');
+  assert.equal(typeof bumpfix.parseUnifiedDiff, 'function');
+  assert.equal(bumpfix.DEFAULT_MAX_CHANGED_LINES, 300);
+});
+
 test('exports the tsc log parser', async () => {
   const bumpfix = await import('./index.ts');
   assert.equal(typeof bumpfix.parseTscLog, 'function');
@@ -50,6 +57,18 @@ test('exports the recipe schema and matcher', async () => {
   assert.equal(typeof bumpfix.validateRecipe, 'function');
   assert.equal(typeof bumpfix.parseRecipeJson, 'function');
   assert.equal(typeof bumpfix.matchRecipes, 'function');
+});
+
+test('exports the fix summary renderer', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.renderCommitMessage, 'function');
+  assert.equal(typeof bumpfix.renderPrComment, 'function');
+  assert.equal(bumpfix.REPORT_MARKER, '<!-- bumpfix:summary -->');
+});
+
+test('exports the pipeline skeleton', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.runPipeline, 'function');
 });
 
 test('exports the call-site finder', async () => {
