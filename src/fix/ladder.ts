@@ -6,6 +6,7 @@ import type { CheckRun, FixAttempt, FixInput, FixStep, PipelineBump, PipelineDia
 import { matchRecipes } from '../recipes/match.ts';
 import type { Recipe } from '../recipes/recipe.ts';
 import { verifyFixDiff, type AntiCheatOptions, type AntiCheatReport } from '../verify/anticheat.ts';
+import { copyGitOptions } from './workspace.ts';
 
 /** A command the ladder runs to verify a fix, as an argument array (never through a shell). */
 export interface CheckCommand {
@@ -35,7 +36,10 @@ export const PATCH_TIMEOUT_MS = 60_000;
 
 /** A scratch copy of the repository that one fix is applied to. */
 export interface ScratchCopy {
-  /** Absolute path of the copy. */
+  /**
+   * Absolute path of the copy: a Git work tree with its own `.git` directory, staged as the
+   * baseline, because `patch` recipes are applied with `git apply --index` there.
+   */
   readonly dir: string;
   /** Unified diff of the copy against the repository as it was copied. */
   diff(): Promise<StepResult<string>>;
@@ -54,7 +58,11 @@ export interface CodemodInput {
   readonly diagnostics: readonly PipelineDiagnostic[];
 }
 
-/** A built-in deterministic fix. It edits files under `dir` only. */
+/**
+ * A built-in deterministic fix. It edits files under `dir` only, and only files Git tracks or
+ * would add: an edit to an ignored file (under `node_modules/`, say) is not in the step's diff,
+ * so the checks would pass on a change that is never reported or committed.
+ */
 export interface Codemod {
   readonly name: string;
   apply(dir: string, input: CodemodInput): Promise<StepResult<void>>;
@@ -79,8 +87,6 @@ export interface LadderOptions {
   /** Default {@link DEFAULT_CHECK_OUTPUT_BYTES}. */
   readonly maxOutputBytes?: number;
   readonly antiCheat?: AntiCheatOptions;
-  /** CI checkout root, used to make absolute paths in check output relative (as for CI logs). */
-  readonly rootDir?: string;
 }
 
 /** One step of the ladder that was tried, with what it changed and what the checks said. */
@@ -139,7 +145,7 @@ export async function runFixLadder<C>(input: FixInput<C>, options: LadderOptions
     try {
       attempt = await tryCandidate(candidate, scratch.value, input.diagnostics, options, settings);
     } finally {
-      await scratch.value.dispose();
+      await scratch.value.dispose().catch(() => undefined); // a copy left behind must not lose the result
     }
     attempts.push(attempt);
     steps.push(attempt.step);
@@ -196,8 +202,13 @@ function buildCandidates<C>(input: FixInput<C>, options: LadderOptions): { candi
   return { candidates, skipped };
 }
 
+/**
+ * Applies a patch to the copy's work tree and index. `--index` matters: a patch that edits an
+ * untracked ignored file fails (it is not in the index), and a file it creates under an ignored
+ * path is staged, so every change the checks see is also in the step's diff.
+ */
 async function applyPatch(runner: Runner, dir: string, patch: string): Promise<StepResult<void>> {
-  const args = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', 'apply', '--whitespace=nowarn', '--', patch];
+  const args = [...copyGitOptions(dir), 'apply', '--index', '--whitespace=nowarn', '--', patch];
   const run = await runner.run('git', args, { cwd: dir, timeoutMs: PATCH_TIMEOUT_MS });
   if (!run.ok) return err(`git apply could not run (${run.error.code})`);
   return run.value.exitCode === 0 && !run.value.timedOut ? ok(undefined) : err('patch did not apply');
@@ -227,7 +238,7 @@ async function tryCandidate(
     return { ...none, diff: diff.value, antiCheat: verdict.value, step: { ...base, detail: `anti-cheat: ${rules}`, outcome: 'refused' } };
   }
 
-  const { checks, after } = await runChecks(options.runner, scratch.dir, settings, options.rootDir);
+  const { checks, after } = await runChecks(options.runner, scratch.dir, settings);
   const passed = checks.every((c) => c.passed);
   const outcome = passed && after.length === 0 ? 'applied' : 'failed';
   const detail = passed ? (after.length === 0 ? undefined : 'checks passed but diagnostics remain') : `check failed: ${checks[checks.length - 1]?.name}`;
@@ -238,7 +249,6 @@ async function runChecks(
   runner: Runner,
   dir: string,
   settings: Settings,
-  rootDir: string | undefined,
 ): Promise<{ checks: CheckRun[]; after: PipelineDiagnostic[] }> {
   const checks: CheckRun[] = [];
   const after: PipelineDiagnostic[] = [];
@@ -255,7 +265,9 @@ async function runChecks(
     checks.push({ name: check.name, command, passed });
     if (run.ok) {
       const { text } = keepTail(`${run.value.stdout}\n${run.value.stderr}`, MAX_PARSED_LOG_BYTES);
-      for (const d of parseLogDiagnostics(text, rootDir ?? dir)) {
+      // The checks run in the copy, so absolute paths in their output start with the copy's
+      // directory, never the CI checkout's.
+      for (const d of parseLogDiagnostics(text, dir)) {
         const key = `${d.tool}\0${d.file ?? ''}\0${d.line ?? ''}\0${d.code ?? ''}\0${d.message}`;
         if (!seen.has(key)) {
           seen.add(key);

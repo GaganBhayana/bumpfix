@@ -132,6 +132,8 @@ test('a patch recipe that fixes the build wins and is verified in its scratch co
   const git = harness.calls[0];
   assert.equal(git?.command, 'git');
   assert.deepEqual(git?.args.slice(-3), ['--whitespace=nowarn', '--', '/library/patches/next-cookies.patch']);
+  assert.ok(git?.args.includes('--index'), 'applied to the index too, so ignored files cannot hide edits');
+  assert.deepEqual(git?.args.slice(0, 2), ['--git-dir=/scratch/1/.git', '--work-tree=/scratch/1']);
   assert.equal(git?.options.cwd, '/scratch/1');
   for (const call of harness.calls.slice(1)) {
     assert.equal(call.options.cwd, '/scratch/1');
@@ -269,4 +271,37 @@ test('a scratch copy that cannot be made is an error', async () => {
   const workspace: Workspace = { copy: async () => err('disk full') };
   const result = await runFixLadder(input, { runner: harness, workspace, codemods: [codemod('x', goodDiff, harness)] });
   assert.deepEqual(result, err('could not make a scratch copy: disk full'));
+});
+
+test('absolute paths in test output are made relative to the scratch copy', async () => {
+  const output = [
+    'FAIL app/page.test.tsx',
+    '  ● reads the theme',
+    '',
+    "    TypeError: Cannot read properties of undefined (reading 'get')",
+    '',
+    '      at Object.<anonymous> (/scratch/1/app/page.test.tsx:4:9)',
+    '',
+  ].join('\n');
+  const harness = new Harness({}, (_, check) => (check === 'test' ? { exitCode: 1, stdout: output } : { exitCode: 0 }));
+  // A CI checkout root (an option before review) must not replace the copy's own directory.
+  const withCiRoot = { ...options(harness, { codemods: [codemod('typo', goodDiff, harness)] }), rootDir: '/home/runner/work/app/app' } as LadderOptions;
+  const result = await runFixLadder(input, withCiRoot);
+  assert.ok(result.ok);
+  const files = result.value.attempts[0]?.after?.map((d) => d.file) ?? [];
+  assert.ok(files.length > 0, 'the failure is read');
+  assert.ok(files.every((file) => file === 'app/page.test.tsx'), `paths: ${files.join(', ')}`);
+});
+
+test('a copy that cannot be removed does not lose the result', async () => {
+  const harness = new Harness({});
+  const workspace: Workspace = {
+    copy: async () => {
+      const copy = await harness.copy();
+      return copy.ok ? ok({ ...copy.value, dispose: async () => { throw new Error('EACCES'); } }) : copy;
+    },
+  };
+  const result = await runFixLadder(input, { runner: harness, workspace, codemods: [codemod('x', goodDiff, harness)] });
+  assert.ok(result.ok);
+  assert.equal(result.value.steps[0]?.outcome, 'applied');
 });

@@ -1,4 +1,4 @@
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { chmod, cp, lstat, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { err, ok } from 'forge-core';
@@ -27,15 +27,26 @@ const GIT_SAFE = [
 ];
 
 /**
+ * Git options that pin the repository to the copy at `dir`: its own `.git` directory and work
+ * tree, whatever a `.git` file or `core.worktree` in the copied config points at.
+ */
+export function copyGitOptions(dir: string): string[] {
+  return [`--git-dir=${join(dir, '.git')}`, `--work-tree=${dir}`, ...GIT_SAFE];
+}
+
+/**
  * A {@link Workspace} that copies a Git checkout (working tree and `.git`, symlinks kept as
  * links) into a new temporary directory, stages everything as the baseline tree, and diffs the
  * copy against that tree with Git plumbing through the runner (argument arrays, no shell,
- * renames detected, ignored files left out). `dispose` deletes the directory.
+ * renames detected, ignored files left out). Git is always pointed at the copy's own `.git`
+ * directory, so a checkout whose `.git` is a file (a `git worktree` or submodule) is refused
+ * instead of sharing the original's index. `dispose` deletes the directory, making read-only
+ * directories that the checks left behind writable first.
  */
 export function createCopyWorkspace(options: CopyWorkspaceOptions): Workspace {
   if (!isAbsolute(options.repoDir)) throw new RangeError('repoDir must be an absolute path');
   const git = async (cwd: string, args: readonly string[], maxOutputBytes?: number): Promise<StepResult<string>> => {
-    const run = await options.runner.run('git', [...GIT_SAFE, ...args], {
+    const run = await options.runner.run('git', [...copyGitOptions(cwd), ...args], {
       cwd,
       timeoutMs: GIT_TIMEOUT_MS,
       ...(maxOutputBytes === undefined ? {} : { maxOutputBytes }),
@@ -53,13 +64,17 @@ export function createCopyWorkspace(options: CopyWorkspaceOptions): Workspace {
       } catch (cause) {
         return err(`no temporary directory (${(cause as NodeJS.ErrnoException).code ?? 'error'})`);
       }
-      const dispose = (): Promise<void> => rm(root, { recursive: true, force: true });
+      const dispose = (): Promise<void> => removeTree(root);
       const dir = join(root, 'repo');
       try {
         await cp(options.repoDir, dir, { recursive: true, verbatimSymlinks: true });
       } catch (cause) {
         await dispose();
         return err(`copy failed (${(cause as NodeJS.ErrnoException).code ?? 'error'})`);
+      }
+      if (!(await isDirectory(join(dir, '.git')))) {
+        await dispose();
+        return err('the checkout has no .git directory of its own (a worktree or submodule checkout is not supported)');
       }
       const staged = await git(dir, ['add', '-A']);
       const tree = staged.ok ? await git(dir, ['write-tree']) : staged;
@@ -84,4 +99,38 @@ export function createCopyWorkspace(options: CopyWorkspaceOptions): Workspace {
       return ok(scratch);
     },
   };
+}
+
+async function isDirectory(path: string): Promise<boolean> {
+  try {
+    return (await lstat(path)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Deletes a copy. The checks run the repository's own code, which may leave directories
+ * without write permission (tests of permission errors do), and then `rm` fails for a
+ * non-root user; so on failure every directory is made writable and `rm` is tried again.
+ */
+async function removeTree(root: string): Promise<void> {
+  try {
+    await rm(root, { recursive: true, force: true });
+    return;
+  } catch {
+    await makeDirectoriesWritable(root);
+  }
+  await rm(root, { recursive: true, force: true });
+}
+
+async function makeDirectoriesWritable(dir: string): Promise<void> {
+  try {
+    await chmod(dir, 0o700);
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) await makeDirectoriesWritable(join(dir, entry.name));
+    }
+  } catch {
+    // A directory that cannot be listed or changed is left for the second rm to report.
+  }
 }

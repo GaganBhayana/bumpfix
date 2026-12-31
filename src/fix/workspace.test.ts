@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { lstat, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { sandbox } from 'forge-core';
@@ -134,6 +134,117 @@ test('the ladder applies a real patch recipe in a copy and verifies it with real
     assert.match(result.value.diff ?? '', /^\+export const a = 'new';$/m);
     assert.equal(await readFile(join(repo, 'src/a.ts'), 'utf8'), "export const a = 'old';\n");
     assert.deepEqual(execFileSync('ls', ['-A', root]).toString().split('\n').filter(Boolean).sort(), ['checkout', 'library']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+function recipeFor(ref: string) {
+  const recipe = validateRecipe({
+    id: 'dep-fix',
+    title: 'dep 2 fix',
+    package: 'dep',
+    from: '1.x',
+    to: '2.x',
+    symptoms: [{ pattern: "Type '\"old\"' is not assignable" }],
+    fix: { kind: 'patch', ref },
+    evidence: [],
+    docs: [],
+  });
+  assert.ok(recipe.ok);
+  return recipe.value;
+}
+
+const depInput: FixInput<null> = {
+  pr: { facts: { authorLogin: 'renovate[bot]', title: 'Update dep to v2', changedFiles: ['package.json'] }, ci: 'failing', bumps: [{ name: 'dep', from: '1.0.0', to: '2.0.0', kind: 'major' }] },
+  diagnostics: [{ tool: 'tsc', code: 'TS2322', message: "Type '\"old\"' is not assignable to type '\"new\"'.", file: 'src/a.ts', line: 1 }],
+  context: null,
+};
+
+test('a patch cannot hide an edit in an ignored file from the diff', { skip: !hasGit && 'git not installed' }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bumpfix-ws-test-'));
+  try {
+    const repo = await makeRepo(root);
+    const library = join(root, 'library');
+    await mkdir(library);
+    const tracked = ['--- a/src/a.ts', '+++ b/src/a.ts', '@@ -1 +1 @@', "-export const a = 'old';", "+export const a = 'new';"];
+    const ignored = ['--- a/node_modules/dep/index.js', '+++ b/node_modules/dep/index.js', '@@ -1 +1 @@', '-module.exports = 1;', '+module.exports = 2;'];
+    const created = ['--- /dev/null', '+++ b/node_modules/dep/extra.js', '@@ -0,0 +1 @@', '+module.exports = 3;'];
+    await writeFile(join(library, 'edit.patch'), [...tracked, ...ignored, ''].join('\n'));
+    await writeFile(join(library, 'create.patch'), [...tracked, ...created, ''].join('\n'));
+    // Passes only when the ignored file was changed, as a fix that leans on it would.
+    const check = "process.exit(require('fs').readFileSync('node_modules/dep/index.js', 'utf8').includes('2') ? 0 : 1)";
+    const run = (ref: string, checkSource: string) =>
+      runFixLadder(depInput, {
+        runner: sandbox.createLocalRunner(),
+        workspace: createCopyWorkspace({ repoDir: repo, runner: sandbox.createLocalRunner(), tmpRoot: root }),
+        recipes: [recipeFor(ref)],
+        recipeLibrary: library,
+        checks: [{ name: 'check', command: process.execPath, args: ['-e', checkSource] }],
+      });
+    const edit = await run('edit.patch', check);
+    assert.ok(edit.ok, edit.ok ? '' : edit.error);
+    assert.deepEqual(edit.value.steps, [{ kind: 'recipe', name: 'dep-fix', detail: 'did not apply: patch did not apply', outcome: 'failed' }]);
+    assert.equal(edit.value.diff, null);
+
+    const create = await run('create.patch', 'process.exit(0)');
+    assert.ok(create.ok, create.ok ? '' : create.error);
+    assert.equal(create.value.steps[0]?.outcome, 'applied');
+    assert.match(create.value.diff ?? '', /^\+\+\+ b\/node_modules\/dep\/extra\.js$/m, 'a file created under an ignored path is in the diff');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a worktree checkout is refused and its index is left alone', { skip: !hasGit && 'git not installed' }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bumpfix-ws-test-'));
+  try {
+    const repo = await makeRepo(root);
+    const tree = join(root, 'tree');
+    execFileSync('git', ['worktree', 'add', '-q', tree], { cwd: repo, stdio: 'ignore' });
+    const tmpRoot = join(root, 'tmp');
+    await mkdir(tmpRoot);
+    const copy = await createCopyWorkspace({ repoDir: tree, runner: sandbox.createLocalRunner(), tmpRoot }).copy();
+    assert.equal(copy.ok, false);
+    assert.match(copy.ok ? '' : copy.error, /no \.git directory of its own/);
+    assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: tree }).toString(), '', 'the worktree index is untouched');
+    assert.deepEqual(execFileSync('ls', ['-A', tmpRoot]).toString(), '');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('core.worktree in the copied config cannot point Git at the original checkout', { skip: !hasGit && 'git not installed' }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bumpfix-ws-test-'));
+  try {
+    const repo = await makeRepo(root);
+    execFileSync('git', ['config', 'core.worktree', repo], { cwd: repo });
+    const copy = await createCopyWorkspace({ repoDir: repo, runner: sandbox.createLocalRunner(), tmpRoot: root }).copy();
+    assert.ok(copy.ok, copy.ok ? '' : copy.error);
+    await writeFile(join(copy.value.dir, 'src/a.ts'), "export const a = 'new';\n");
+    const changed = await copy.value.diff();
+    assert.ok(changed.ok, changed.ok ? '' : changed.error);
+    assert.match(changed.value, /^\+export const a = 'new';$/m, 'the diff is of the copy');
+    assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: repo }).toString(), '?? notes.txt\n', 'the original index is untouched');
+    await copy.value.dispose();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('dispose removes read-only directories the checks left behind', { skip: !hasGit && 'git not installed' }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bumpfix-ws-test-'));
+  try {
+    const repo = await makeRepo(root);
+    const copy = await createCopyWorkspace({ repoDir: repo, runner: sandbox.createLocalRunner(), tmpRoot: root }).copy();
+    assert.ok(copy.ok, copy.ok ? '' : copy.error);
+    const locked = join(copy.value.dir, 'fixtures/locked');
+    await mkdir(join(locked, 'inner'), { recursive: true });
+    await writeFile(join(locked, 'inner/file.txt'), 'x');
+    await chmod(join(locked, 'inner'), 0o500);
+    await chmod(locked, 0o500);
+    await copy.value.dispose();
+    assert.equal(existsSync(dirname(copy.value.dir)), false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
