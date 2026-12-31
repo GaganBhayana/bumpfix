@@ -121,7 +121,7 @@ Tasks that need forge-core list it as an external dependency. BumpFix runs in th
 - Acceptance: tests on small fixture trees for named, default, namespace and renamed imports, Python `import x.y as z`, an identifier only in a comment (not a call site), the caps and a failing `read`.
 
 ### BF-016 Fix ladder: recipes and codemods with a verification loop
-- Status: review (PR #20)
+- Status: done (PR #20)
 - Size: M
 - Depends on: BF-009, BF-010, BF-012
 - Split: this part is the ladder, `patch` recipes and the scratch-copy workspace; the `Codemod` interface is in place, and `codemod` recipes and the first built-in codemods are BF-016c.
