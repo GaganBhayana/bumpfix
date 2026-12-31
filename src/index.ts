@@ -19,3 +19,5 @@ export * from './pipeline.ts';
 export * from './collect/logs.ts';
 export * from './collect/changes.ts';
 export * from './context/callsites.ts';
+export * from './fix/ladder.ts';
+export * from './fix/workspace.ts';

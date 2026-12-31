@@ -77,3 +77,12 @@ test('exports the call-site finder', async () => {
   assert.equal(typeof bumpfix.diagnosticNames, 'function');
   assert.equal(typeof bumpfix.isScannedPath, 'function');
 });
+
+test('exports the fix ladder and the copy workspace', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.runFixLadder, 'function');
+  assert.equal(typeof bumpfix.createFixLadder, 'function');
+  assert.equal(typeof bumpfix.createCopyWorkspace, 'function');
+  assert.equal(typeof bumpfix.parseLogDiagnostics, 'function');
+  assert.equal(bumpfix.DEFAULT_MAX_ATTEMPTS, 3);
+});
