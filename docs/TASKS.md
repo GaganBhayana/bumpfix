@@ -132,7 +132,7 @@ Tasks that need forge-core list it as an external dependency. BumpFix runs in th
 - Status: todo
 - Size: M
 - Depends on: BF-016
-- Goal: define what a `codemod` recipe's `ref` points to (a declarative JSON file of literal, anchored edits, never code the ladder runs, so contributed recipes cannot execute anything) in PLAN.md's recipe format, validate it in `src/recipes/`, and apply it in the ladder in place of today's "codemod recipes are not supported yet" refusal. Add the first built-in codemods as `Codemod`s in `src/fix/codemods/`: rewrite deep imports named in `Cannot find module '<pkg>/<path>'` diagnostics to the package root when the changelog context names the export (uuid 8), and rename removed Jest matcher aliases (`toBeCalled` → `toHaveBeenCalled` and the rest of the Jest 30 list) in files named in diagnostics. Each edits only files named in diagnostics.
+- Goal: define what a `codemod` recipe's `ref` points to (a declarative JSON file of literal, anchored edits, never code the ladder runs, so contributed recipes cannot execute anything) in PLAN.md's recipe format, validate it in `src/recipes/`, and apply it in the ladder in place of today's "codemod recipes are not supported yet" refusal. Add the first built-in codemods as `Codemod`s in `src/fix/codemods/`: rewrite deep imports named in `Cannot find module '<pkg>/<path>'` diagnostics to the package root when the changelog context names the export (uuid 8), and rename removed Jest matcher aliases (`toBeCalled` → `toHaveBeenCalled` and the rest of the Jest 30 list) in files named in diagnostics. Each edits only files named in diagnostics, and refuses a file Git ignores and does not track (a diagnostic can name `node_modules/@types/...`), since that edit would not be in the step's diff.
 - Acceptance: tests for a codemod recipe that applies, one whose anchor matches twice or not at all (refused, no edit), a path outside the repository (refused), and each built-in codemod on small fixture files, including a file it must leave alone.
 
 ### BF-016b Agent step in the fix ladder
@@ -160,7 +160,7 @@ Tasks that need forge-core list it as an external dependency. BumpFix runs in th
 - Status: todo
 - Size: M
 - Depends on: BF-013, BF-017
-- Goal: `action.yml` and `src/action/main.ts` run the pipeline in the user's workflow on `workflow_run` (completed, failure) or `pull_request`, reading the event payload and `GITHUB_TOKEN` from the environment. It only acts when the PR's branch belongs to the same repository, logs no token or log text, and exits 0 with a summary when there is nothing to fix. `docs/` gets a workflow example with the least permissions it needs (`contents: write`, `pull-requests: write`, `actions: read`, `checks: read`).
+- Goal: `action.yml` and `src/action/main.ts` run the pipeline in the user's workflow on `workflow_run` (completed, failure) or `pull_request`, reading the event payload and `GITHUB_TOKEN` from the environment. It only acts when the PR's branch belongs to the same repository, logs no token or log text, and exits 0 with a summary when there is nothing to fix. The workflow example checks out with `persist-credentials: false`, because the ladder's checks run the PR's code and can read `.git/config`. `docs/` gets a workflow example with the least permissions it needs (`contents: write`, `pull-requests: write`, `actions: read`, `checks: read`).
 - Acceptance: tests that run the entry with fake event payloads for a red upgrade PR, a fork PR (skipped), a non-upgrade PR and a missing token.
 
 ## M2 Launch (target 12 Apr 2027)
