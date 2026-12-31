@@ -110,7 +110,7 @@ export async function collectFailingLogs(options: FailingLogsOptions): Promise<S
       continue;
     }
     const { text, truncated } = keepTail(log.value, maxLogBytes);
-    const found = parseAll(text, options.rootDir);
+    const found = parseLogDiagnostics(text, options.rootDir);
     checks.push({ ...base, jobId, status: 'read', truncated, diagnostics: found.length });
     for (const d of found) {
       const key = `${d.file ?? ''}\0${d.line ?? ''}\0${d.code ?? ''}`;
@@ -219,8 +219,12 @@ export function keepTail(text: string, maxBytes: number): { text: string; trunca
   return { text: nl === -1 ? tail : tail.slice(nl + 1), truncated: true };
 }
 
-/** Runs every log parser over one log and maps the results to pipeline diagnostics. */
-function parseAll(text: string, rootDir: string | undefined): PipelineDiagnostic[] {
+/**
+ * Runs the tsc, Jest/Vitest and pytest parsers over one log and maps the results to pipeline
+ * diagnostics, in that order and without de-duplicating. A parser that refuses the text (too
+ * long) adds nothing; keep the text within {@link MAX_PARSED_LOG_BYTES}.
+ */
+export function parseLogDiagnostics(text: string, rootDir?: string): PipelineDiagnostic[] {
   const out: PipelineDiagnostic[] = [];
   const opts = rootDir === undefined ? {} : { rootDir };
   const tsc = parseTscLog(text);
