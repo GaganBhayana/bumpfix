@@ -92,6 +92,26 @@ function matchSymptoms(recipe: Recipe, diagnostics: readonly RecipeDiagnostic[],
   return matches;
 }
 
+/**
+ * Indexes of every diagnostic that one of the matched symptoms of `match` matches, in order,
+ * without the {@link MAX_MATCHED_DIAGNOSTICS} cap on `SymptomMatch.diagnostics`. Pass the same
+ * diagnostics given to {@link matchRecipes} (so at most {@link MAX_MATCH_DIAGNOSTICS}). The fix
+ * ladder uses it to find every file a `codemod` recipe must edit, not only the first few.
+ */
+export function matchedDiagnostics(match: RecipeMatch, diagnostics: readonly RecipeDiagnostic[]): number[] {
+  const symptoms = match.symptoms.map(({ symptom }) => {
+    const s = match.recipe.symptoms[symptom]!;
+    return { symptom: s, pattern: normalizeMessage(s.pattern) };
+  });
+  const indexes: number[] = [];
+  for (let i = 0; i < diagnostics.length; i++) {
+    const diagnostic = diagnostics[i]!;
+    const message = normalizeMessage(diagnostic.message);
+    if (symptoms.some(({ symptom, pattern }) => symptomMatches(symptom, pattern, diagnostic, message))) indexes.push(i);
+  }
+  return indexes;
+}
+
 function specificity(recipe: Recipe, matches: readonly SymptomMatch[], from: Range, to: Range): MatchSpecificity {
   let conditions = 0;
   let patternLength = 0;

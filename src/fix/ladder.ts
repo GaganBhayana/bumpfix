@@ -3,7 +3,8 @@ import { err, ok } from 'forge-core';
 import type { Runner } from 'forge-core/sandbox';
 import { MAX_PARSED_LOG_BYTES, keepTail, parseLogDiagnostics } from '../collect/logs.ts';
 import type { CheckRun, FixAttempt, FixInput, FixStep, PipelineBump, PipelineDiagnostic, StepResult } from '../pipeline.ts';
-import { matchRecipes, type SymptomMatch } from '../recipes/match.ts';
+import { repoPath } from '../logs/paths.ts';
+import { matchedDiagnostics, matchRecipes, type RecipeMatch } from '../recipes/match.ts';
 import type { Recipe } from '../recipes/recipe.ts';
 import { verifyFixDiff, type AntiCheatOptions, type AntiCheatReport } from '../verify/anticheat.ts';
 import { applyCodemodRecipe } from './edits.ts';
@@ -186,14 +187,15 @@ function buildCandidates<C>(input: FixInput<C>, options: LadderOptions): Candida
   for (const bump of input.pr.bumps) {
     const matched = matchRecipes(recipes, bump, input.diagnostics);
     if (!matched.ok) continue; // a bump the matcher can't read (a Python version) has no npm recipes
-    for (const { recipe, symptoms } of matched.value) {
+    for (const match of matched.value) {
+      const { recipe } = match;
       if (seen.has(recipe.id)) continue;
       seen.add(recipe.id);
       const fix = recipe.fix;
       if (fix.kind === 'instructions') continue;
       const ref = join(library as string, fix.ref);
       if (fix.kind === 'codemod') {
-        const files = matchedFiles(symptoms, input.diagnostics);
+        const files = matchedFiles(match, input.diagnostics);
         candidates.push({ kind: 'recipe', name: recipe.id, refuses: true, apply: (dir) => applyCodemodRecipe(options.runner, dir, ref, files) });
         continue;
       }
@@ -207,14 +209,18 @@ function buildCandidates<C>(input: FixInput<C>, options: LadderOptions): Candida
   return candidates;
 }
 
-/** The files named by the diagnostics a recipe's symptoms matched, in order, without repeats. */
-function matchedFiles(symptoms: readonly SymptomMatch[], diagnostics: readonly PipelineDiagnostic[]): string[] {
+/**
+ * The files named by every diagnostic the recipe's symptoms matched (not only the capped
+ * evidence in `symptoms`), in order, without repeats. A GitHub runner checkout prefix is
+ * removed, as tsc may print absolute paths; `checkEditTarget` still refuses any other
+ * absolute path.
+ */
+function matchedFiles(match: RecipeMatch, diagnostics: readonly PipelineDiagnostic[]): string[] {
   const files = new Set<string>();
-  for (const { diagnostics: hits } of symptoms) {
-    for (const index of hits) {
-      const file = diagnostics[index]?.file;
-      if (file) files.add(file);
-    }
+  for (const index of matchedDiagnostics(match, diagnostics)) {
+    const raw = diagnostics[index]?.file;
+    const file = raw ? repoPath(raw, null) : null;
+    if (file) files.add(file);
   }
   return [...files];
 }

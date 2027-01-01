@@ -60,14 +60,16 @@ export async function applyLiteralEdits(
   files: readonly string[],
   edits: readonly CodemodEdit[],
 ): Promise<StepResult<void>> {
-  if (files.length === 0) return err('no files to edit');
+  const unique = [...new Set(files)];
+  if (unique.length === 0) return err('no files to edit');
+  // Before any Git call: each check below runs one `git ls-files`.
+  if (unique.length > MAX_EDIT_FILES) return err(`more than ${MAX_EDIT_FILES} files to edit`);
   const paths: string[] = [];
-  for (const file of files) {
+  for (const file of unique) {
     const checked = await checkEditTarget(runner, dir, file);
     if (!checked.ok) return checked;
     if (!paths.includes(checked.value)) paths.push(checked.value);
   }
-  if (paths.length > MAX_EDIT_FILES) return err(`more than ${MAX_EDIT_FILES} files to edit`);
   const changed = new Map<string, string>();
   for (const path of paths) {
     const text = await readText(join(dir, path));

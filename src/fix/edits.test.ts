@@ -5,9 +5,10 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { sandbox } from 'forge-core';
+import type { Runner } from 'forge-core/sandbox';
 import type { FixInput } from '../pipeline.ts';
 import { validateRecipe } from '../recipes/recipe.ts';
-import { applyCodemodRecipe, applyLiteralEdits, checkEditTarget, MAX_EDIT_FILE_BYTES } from './edits.ts';
+import { applyCodemodRecipe, applyLiteralEdits, checkEditTarget, MAX_EDIT_FILE_BYTES, MAX_EDIT_FILES } from './edits.ts';
 import { runFixLadder } from './ladder.ts';
 import { createCopyWorkspace } from './workspace.ts';
 
@@ -139,6 +140,25 @@ test('replace text is inserted as written, a byte order mark is kept, non-UTF-8 
   });
 });
 
+test('more than MAX_EDIT_FILES files are refused before Git runs; a repeated path counts once', { skip }, async () => {
+  let gitCalls = 0;
+  const counting: Runner = {
+    run: (command, args, options) => {
+      if (command === 'git') gitCalls++;
+      return runner.run(command, args, options);
+    },
+  };
+  const many = Array.from({ length: MAX_EDIT_FILES + 1 }, (_, i) => `src/f${i}.ts`);
+  assert.deepEqual(await applyLiteralEdits(counting, '/nonexistent', many, [anchor]), { ok: false, error: `more than ${MAX_EDIT_FILES} files to edit` });
+  assert.equal(gitCalls, 0);
+  await withRepo(async (dir) => {
+    const repeated = Array.from({ length: MAX_EDIT_FILES + 5 }, () => 'src/a.ts');
+    assert.ok((await applyLiteralEdits(counting, dir, repeated, [anchor])).ok);
+    assert.equal(gitCalls, 1);
+    assert.equal(await read(dir, 'src/a.ts'), "import { v4 } from 'dep';\nexport const id = v4();\n");
+  });
+});
+
 test('a codemod file is read from the library and validated before any edit', { skip }, async () => {
   await withRepo(async (dir, root) => {
     const good = join(root, 'good.json');
@@ -216,6 +236,63 @@ test('the ladder applies a codemod recipe to the files its symptoms named, and r
     assert.match(result.value.diff ?? '', /^\+import \{ v4 \} from 'dep';$/m);
     assert.doesNotMatch(result.value.diff ?? '', /node_modules/);
     assert.equal(await read(repo, 'src/a.ts'), FILES['src/a.ts'], 'the checkout itself is never edited');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a codemod recipe edits every file its diagnostics name, past the evidence cap and through runner paths', { skip }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bumpfix-edits-many-'));
+  try {
+    const repo = join(root, 'checkout');
+    const count = 25; // more than MAX_MATCHED_DIAGNOSTICS, the evidence kept per symptom
+    const names = Array.from({ length: count }, (_, i) => `src/m${i}.ts`);
+    for (const name of names) {
+      await mkdir(dirname(join(repo, name)), { recursive: true });
+      await writeFile(join(repo, name), "import { v4 } from 'dep/v4';\n");
+    }
+    execFileSync('git', ['init', '-q'], { cwd: repo });
+    const library = join(root, 'library');
+    await mkdir(join(library, 'codemods'), { recursive: true });
+    await writeFile(join(library, 'codemods/dep-root.json'), JSON.stringify({ edits: [anchor] }));
+    const recipe = validateRecipe({
+      id: 'deep-import',
+      title: 'deep import',
+      package: 'dep',
+      from: '>=1 <2',
+      to: '>=2 <3',
+      symptoms: [{ pattern: "Cannot find module 'dep/v4'", tool: 'tsc' }],
+      fix: { kind: 'codemod', ref: 'codemods/dep-root.json' },
+    });
+    if (!recipe.ok) throw new Error(recipe.error);
+    // tsc prints paths as given; the last one is an absolute path in a GitHub runner checkout.
+    const diagnostics = names.map((name, i) => ({
+      tool: 'tsc',
+      code: 'TS2307',
+      message: "Cannot find module 'dep/v4' or its type declarations.",
+      file: i === count - 1 ? `/home/runner/work/app/app/${name}` : name,
+      line: 1,
+    }));
+    const input: FixInput<null> = {
+      pr: {
+        facts: { authorLogin: 'renovate[bot]', title: 'Update dep to v2', changedFiles: ['package.json'] },
+        ci: 'failing',
+        bumps: [{ name: 'dep', from: '1.0.0', to: '2.0.0', kind: 'major' }],
+      },
+      diagnostics,
+      context: null,
+    };
+    const check = `const fs = require('fs'); process.exit(${JSON.stringify(names)}.some((f) => fs.readFileSync(f, 'utf8').includes('dep/v4')) ? 1 : 0)`;
+    const result = await runFixLadder(input, {
+      runner,
+      workspace: createCopyWorkspace({ repoDir: repo, runner, tmpRoot: root }),
+      recipes: [recipe.value],
+      recipeLibrary: library,
+      checks: [{ name: 'check', command: process.execPath, args: ['-e', check] }],
+    });
+    assert.ok(result.ok, result.ok ? '' : result.error);
+    assert.deepEqual(result.value.steps, [{ kind: 'recipe', name: 'deep-import', outcome: 'applied' }]);
+    assert.equal(result.value.diff?.match(/^\+import \{ v4 \} from 'dep';$/gm)?.length, count);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

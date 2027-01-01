@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { diffPackageJson } from '../bump/npm.ts';
 import { parseJestLog } from '../logs/jest.ts';
 import { parseTscLog } from '../logs/tsc.ts';
-import { MAX_MATCH_DIAGNOSTICS, MAX_MATCHED_DIAGNOSTICS, matchRecipes, type RecipeBump, type RecipeDiagnostic, type RecipeMatch } from './match.ts';
+import { MAX_MATCH_DIAGNOSTICS, MAX_MATCHED_DIAGNOSTICS, matchedDiagnostics, matchRecipes, type RecipeBump, type RecipeDiagnostic, type RecipeMatch } from './match.ts';
 import { parseRecipeJson, validateRecipe, type Recipe } from './recipe.ts';
 
 const LIBRARY = new URL('../../recipes/', import.meta.url);
@@ -138,6 +138,20 @@ test('keeps at most MAX_MATCHED_DIAGNOSTICS indexes per symptom', () => {
   const many = Array.from({ length: MAX_MATCHED_DIAGNOSTICS + 5 }, () => diag('something went wrong'));
   const [only] = match([r], { name: 'pkg', from: '1.0.0', to: '2.0.0' }, many);
   assert.equal(only!.symptoms[0]!.diagnostics.length, MAX_MATCHED_DIAGNOSTICS);
+});
+
+test('matchedDiagnostics lists every diagnostic a matched symptom fits, past the evidence cap', () => {
+  const r = recipe({ symptoms: [{ pattern: 'something went wrong', code: 'TS2339' }, { pattern: 'another failure here' }, { pattern: 'never appears anywhere' }] });
+  const diagnostics = [
+    ...Array.from({ length: MAX_MATCHED_DIAGNOSTICS + 5 }, () => diag('something   went wrong')),
+    diag('something went wrong', 'TS9999'), // the code condition fails
+    diag('unrelated message text'),
+    diag('another failure here', null, 'jest'),
+  ];
+  const [only] = match([r], { name: 'pkg', from: '1.0.0', to: '2.0.0' }, diagnostics);
+  const expected = [...Array.from({ length: MAX_MATCHED_DIAGNOSTICS + 5 }, (_, i) => i), MAX_MATCHED_DIAGNOSTICS + 7];
+  assert.deepEqual(matchedDiagnostics(only!, diagnostics), expected);
+  assert.deepEqual(matchedDiagnostics(only!, []), []);
 });
 
 test('fails when a bump version cannot be read or there are too many diagnostics', () => {
