@@ -129,7 +129,7 @@ Tasks that need forge-core list it as an external dependency. BumpFix runs in th
 - Acceptance: tests with a fake runner and fake recipes for a recipe that fixes the build, a recipe rejected by anti-cheat, a fix that leaves new diagnostics (next step tried), all steps failing and the attempt cap.
 
 ### BF-016c Codemod recipes in the fix ladder
-- Status: review
+- Status: review (PR #21)
 - Size: M
 - Depends on: BF-016
 - Goal: define what a `codemod` recipe's `ref` points to (a declarative JSON file of literal, anchored edits, never code the ladder runs, so contributed recipes cannot execute anything) in PLAN.md's recipe format, validate it in `src/recipes/`, and apply it in the ladder in place of today's "codemod recipes are not supported yet" refusal. Edits go only to files named by the diagnostics the recipe matched, and a file Git ignores and does not track (a diagnostic can name `node_modules/@types/...`) is refused, since that edit would not be in the step's diff. Split on 1 Jan 2027: the built-in codemods moved to BF-016d.
