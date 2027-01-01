@@ -68,6 +68,11 @@ const ID_RE = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 const NAME_RE = /^(?:@[A-Za-z0-9~-][A-Za-z0-9._~-]*\/)?[A-Za-z0-9~-][A-Za-z0-9._~-]*$/;
 // C0 controls except tab and line breaks, DEL, C1 controls and the bidi controls.
 const HIDDEN_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+/** True when the text holds a control character other than tab and line breaks, or a bidi control. */
+export function hasHiddenCharacters(text: string): boolean {
+  return HIDDEN_RE.test(text);
+}
+
 const LINE_BREAK_RE = /[\n\r\u2028\u2029]/;
 const CODE_RE = /^[A-Za-z][A-Za-z0-9_.]{0,99}$/;
 const REF_RE = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/;

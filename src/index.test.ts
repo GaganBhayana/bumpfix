@@ -86,3 +86,11 @@ test('exports the fix ladder and the copy workspace', async () => {
   assert.equal(typeof bumpfix.parseLogDiagnostics, 'function');
   assert.equal(bumpfix.DEFAULT_MAX_ATTEMPTS, 3);
 });
+
+test('exports codemod recipe validation and literal edits', async () => {
+  const bumpfix = await import('./index.ts');
+  assert.equal(typeof bumpfix.parseCodemodJson, 'function');
+  assert.equal(typeof bumpfix.validateCodemod, 'function');
+  assert.equal(typeof bumpfix.applyLiteralEdits, 'function');
+  assert.equal(typeof bumpfix.checkEditTarget, 'function');
+});

@@ -11,6 +11,7 @@ import {
   validateRecipe,
   type Recipe,
 } from './recipe.ts';
+import { parseCodemodJson } from './codemod.ts';
 
 const LIBRARY = new URL('../../recipes/', import.meta.url);
 
@@ -44,6 +45,10 @@ test('every recipe in recipes/ is valid, named after its id and unique', () => {
     const result = parseRecipeJson(readFileSync(new URL(file, LIBRARY), 'utf8'));
     assert.ok(result.ok, `${file}: ${result.ok ? '' : result.error}`);
     assert.equal(`${result.value.id}.json`, file);
+    if (result.value.fix.kind === 'codemod') {
+      const spec = parseCodemodJson(readFileSync(new URL(result.value.fix.ref, LIBRARY), 'utf8'));
+      assert.ok(spec.ok, `${file}: ${result.value.fix.ref}: ${spec.ok ? '' : spec.error}`);
+    }
     ids.add(result.value.id);
   }
   assert.equal(ids.size, files.length);

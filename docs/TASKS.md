@@ -124,16 +124,23 @@ Tasks that need forge-core list it as an external dependency. BumpFix runs in th
 - Status: done (PR #20)
 - Size: M
 - Depends on: BF-009, BF-010, BF-012
-- Split: this part is the ladder, `patch` recipes and the scratch-copy workspace; the `Codemod` interface is in place, and `codemod` recipes and the first built-in codemods are BF-016c.
+- Split: this part is the ladder, `patch` recipes and the scratch-copy workspace; the `Codemod` interface is in place, and `codemod` recipes are BF-016c and the first built-in codemods BF-016d.
 - Goal: `src/fix/ladder.ts` tries fixes in order: matching recipes (BF-009) of kind `patch` or `codemod`, then built-in codemods, each applied to a scratch copy, checked by the anti-cheat verifier (BF-010), then verified by running the repo's build, type-check and test commands (from config, defaulting to `npm run build --if-present`, `npx tsc --noEmit`, `npm test`) through forge-core's local runner with timeouts and output caps. The first step whose verification passes wins; each attempt is recorded with its diagnostics before and after. Stops after 3 failed attempts.
 - Acceptance: tests with a fake runner and fake recipes for a recipe that fixes the build, a recipe rejected by anti-cheat, a fix that leaves new diagnostics (next step tried), all steps failing and the attempt cap.
 
-### BF-016c Codemod recipes and the first built-in codemods
-- Status: todo
+### BF-016c Codemod recipes in the fix ladder
+- Status: done (PR #21)
 - Size: M
 - Depends on: BF-016
-- Goal: define what a `codemod` recipe's `ref` points to (a declarative JSON file of literal, anchored edits, never code the ladder runs, so contributed recipes cannot execute anything) in PLAN.md's recipe format, validate it in `src/recipes/`, and apply it in the ladder in place of today's "codemod recipes are not supported yet" refusal. Add the first built-in codemods as `Codemod`s in `src/fix/codemods/`: rewrite deep imports named in `Cannot find module '<pkg>/<path>'` diagnostics to the package root when the changelog context names the export (uuid 8), and rename removed Jest matcher aliases (`toBeCalled` → `toHaveBeenCalled` and the rest of the Jest 30 list) in files named in diagnostics. Each edits only files named in diagnostics, and refuses a file Git ignores and does not track (a diagnostic can name `node_modules/@types/...`), since that edit would not be in the step's diff.
-- Acceptance: tests for a codemod recipe that applies, one whose anchor matches twice or not at all (refused, no edit), a path outside the repository (refused), and each built-in codemod on small fixture files, including a file it must leave alone.
+- Goal: define what a `codemod` recipe's `ref` points to (a declarative JSON file of literal, anchored edits, never code the ladder runs, so contributed recipes cannot execute anything) in PLAN.md's recipe format, validate it in `src/recipes/`, and apply it in the ladder in place of today's "codemod recipes are not supported yet" refusal. Edits go only to files named by the diagnostics the recipe matched, and a file Git ignores and does not track (a diagnostic can name `node_modules/@types/...`) is refused, since that edit would not be in the step's diff. Split on 1 Jan 2027: the built-in codemods moved to BF-016d.
+- Acceptance: tests for a codemod recipe that applies, one whose anchor matches twice or not at all (refused, no edit), a path outside the repository (refused), and an ignored, untracked file (refused).
+
+### BF-016d First built-in codemods
+- Status: todo
+- Size: M
+- Depends on: BF-016c
+- Goal: add the first built-in codemods as `Codemod`s in `src/fix/codemods/`: rewrite deep imports named in `Cannot find module '<pkg>/<path>'` diagnostics to the package root when the changelog context names the export (uuid 8), and rename removed Jest matcher aliases (`toBeCalled` → `toHaveBeenCalled` and the rest of the Jest 30 list) in files named in diagnostics. `CodemodInput` gains what they need (the runner and the changelog context). Each edits only files named in diagnostics and checks every file with BF-016c's `checkEditTarget`, so a file Git ignores and does not track is refused.
+- Acceptance: tests for each built-in codemod on small fixture files, including a file it must leave alone, and an ignored file named by a diagnostic (refused).
 
 ### BF-016b Agent step in the fix ladder
 - Status: todo

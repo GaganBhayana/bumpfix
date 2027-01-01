@@ -208,11 +208,11 @@ test('stops after 3 failed attempts', async () => {
   await assert.rejects(runFixLadder(input, options(harness, { maxAttempts: 0 })), RangeError);
 });
 
-test('instructions recipes are left for the agent; codemod recipes are listed but not counted', async () => {
+test('instructions recipes are left for the agent; a codemod recipe that cannot be applied is refused and counts', async () => {
   const harness = new Harness({ [`${LIBRARY}/b.patch`]: goodDiff, [`${LIBRARY}/c.patch`]: goodDiff }, () => ({ exitCode: 1 }));
   const recipes = [
     recipe('a-instructions', { kind: 'instructions', text: 'Await cookies().' }),
-    recipe('b-codemod', { kind: 'codemod', ref: 'codemods/b.js' }),
+    recipe('b-codemod', { kind: 'codemod', ref: 'codemods/missing.json' }),
     recipe('c-patch', { kind: 'patch', ref: 'b.patch' }),
     recipe('d-patch', { kind: 'patch', ref: 'c.patch' }),
     recipe('e-patch', { kind: 'patch', ref: 'missing.patch' }),
@@ -220,12 +220,12 @@ test('instructions recipes are left for the agent; codemod recipes are listed bu
   const result = await runFixLadder(input, options(harness, { recipes }));
   assert.ok(result.ok);
   assert.deepEqual(result.value.steps, [
-    { kind: 'recipe', name: 'b-codemod', detail: 'codemod recipes are not supported yet', outcome: 'refused' },
+    { kind: 'recipe', name: 'b-codemod', detail: 'cannot read the codemod file (ENOENT)', outcome: 'refused' },
     { kind: 'recipe', name: 'c-patch', detail: 'check failed: build', outcome: 'failed' },
     { kind: 'recipe', name: 'd-patch', detail: 'check failed: build', outcome: 'failed' },
-    { kind: 'recipe', name: 'e-patch', detail: 'did not apply: patch did not apply', outcome: 'failed' },
   ]);
   assert.equal(result.value.attempts.length, 3);
+  assert.equal(harness.checkCalls().length, 2, 'the refused codemod recipe never reached the checks');
 });
 
 test('recipes only match their package and versions; unreadable bumps are skipped', async () => {

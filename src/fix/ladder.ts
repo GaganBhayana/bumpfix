@@ -3,9 +3,11 @@ import { err, ok } from 'forge-core';
 import type { Runner } from 'forge-core/sandbox';
 import { MAX_PARSED_LOG_BYTES, keepTail, parseLogDiagnostics } from '../collect/logs.ts';
 import type { CheckRun, FixAttempt, FixInput, FixStep, PipelineBump, PipelineDiagnostic, StepResult } from '../pipeline.ts';
-import { matchRecipes } from '../recipes/match.ts';
+import { repoPath } from '../logs/paths.ts';
+import { matchedDiagnostics, matchRecipes, type RecipeMatch } from '../recipes/match.ts';
 import type { Recipe } from '../recipes/recipe.ts';
 import { verifyFixDiff, type AntiCheatOptions, type AntiCheatReport } from '../verify/anticheat.ts';
+import { applyCodemodRecipe } from './edits.ts';
 import { copyGitOptions } from './workspace.ts';
 
 /** A command the ladder runs to verify a fix, as an argument array (never through a shell). */
@@ -72,9 +74,9 @@ export interface Codemod {
 export interface LadderOptions {
   readonly runner: Runner;
   readonly workspace: Workspace;
-  /** Validated recipes (from `validateRecipe`); only `patch` recipes are applied here. */
+  /** Validated recipes (from `validateRecipe`); `patch` and `codemod` recipes are applied here. */
   readonly recipes?: readonly Recipe[];
-  /** Absolute path of the recipe library that `patch` refs are relative to. Required with recipes. */
+  /** Absolute path of the recipe library that `patch` and `codemod` refs are relative to. Required with recipes. */
   readonly recipeLibrary?: string;
   /** Built-in codemods, tried after the recipes in the order given. */
   readonly codemods?: readonly Codemod[];
@@ -111,6 +113,8 @@ export interface LadderResult extends FixAttempt {
 interface Candidate {
   readonly kind: 'recipe' | 'codemod';
   readonly name: string;
+  /** When set, a failure to apply is a refusal (the step did not fit safely), not a failure. */
+  readonly refuses?: boolean;
   apply(dir: string): Promise<StepResult<void>>;
 }
 
@@ -121,20 +125,22 @@ interface Settings {
 }
 
 /**
- * Tries fixes in order: matching `patch` recipes, then built-in codemods. Each is applied to a
+ * Tries fixes in order: matching `patch` and `codemod` recipes, then built-in codemods. Each is applied to a
  * fresh scratch copy, its diff checked by the anti-cheat verifier, then verified by running
  * the check commands in the copy through the runner (stopping at the first that fails). The
  * first step whose checks all pass and leave no diagnostics wins. Stops after `maxAttempts`
- * failed attempts. `instructions` recipes are left for the agent step; `codemod` recipes are
- * listed as refused until codemod recipes are supported (BF-016c) and do not count as attempts.
+ * failed attempts. `instructions` recipes are left for the agent step. A `codemod` recipe's
+ * literal edits are applied to the files named by the diagnostics its symptoms matched; one
+ * that cannot be applied safely (an anchor found twice or nowhere, a path outside the
+ * repository, an ignored file, an invalid codemod file) is refused and changes nothing.
  * Only a scratch copy that cannot be made is an error; a step that fails is recorded.
  */
 export async function runFixLadder<C>(input: FixInput<C>, options: LadderOptions): Promise<StepResult<LadderResult>> {
   const settings = readSettings(options);
   const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
   if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) throw new RangeError(`maxAttempts must be a positive integer, got ${maxAttempts}`);
-  const { candidates, skipped } = buildCandidates(input, options);
-  const steps: FixStep[] = [...skipped];
+  const candidates = buildCandidates(input, options);
+  const steps: FixStep[] = [];
   const attempts: LadderAttempt[] = [];
   let failures = 0;
   for (const candidate of candidates) {
@@ -172,9 +178,8 @@ function readSettings(options: LadderOptions): Settings {
   return { checks, timeoutMs, maxOutputBytes };
 }
 
-function buildCandidates<C>(input: FixInput<C>, options: LadderOptions): { candidates: Candidate[]; skipped: FixStep[] } {
+function buildCandidates<C>(input: FixInput<C>, options: LadderOptions): Candidate[] {
   const candidates: Candidate[] = [];
-  const skipped: FixStep[] = [];
   const seen = new Set<string>();
   const recipes = options.recipes ?? [];
   const library = options.recipeLibrary;
@@ -182,24 +187,42 @@ function buildCandidates<C>(input: FixInput<C>, options: LadderOptions): { candi
   for (const bump of input.pr.bumps) {
     const matched = matchRecipes(recipes, bump, input.diagnostics);
     if (!matched.ok) continue; // a bump the matcher can't read (a Python version) has no npm recipes
-    for (const { recipe } of matched.value) {
+    for (const match of matched.value) {
+      const { recipe } = match;
       if (seen.has(recipe.id)) continue;
       seen.add(recipe.id);
       const fix = recipe.fix;
       if (fix.kind === 'instructions') continue;
+      const ref = join(library as string, fix.ref);
       if (fix.kind === 'codemod') {
-        skipped.push({ kind: 'recipe', name: recipe.id, detail: 'codemod recipes are not supported yet', outcome: 'refused' });
+        const files = matchedFiles(match, input.diagnostics);
+        candidates.push({ kind: 'recipe', name: recipe.id, refuses: true, apply: (dir) => applyCodemodRecipe(options.runner, dir, ref, files) });
         continue;
       }
-      const patch = join(library as string, fix.ref);
-      candidates.push({ kind: 'recipe', name: recipe.id, apply: (dir) => applyPatch(options.runner, dir, patch) });
+      candidates.push({ kind: 'recipe', name: recipe.id, apply: (dir) => applyPatch(options.runner, dir, ref) });
     }
   }
   const codemodInput: CodemodInput = { bumps: input.pr.bumps, diagnostics: input.diagnostics };
   for (const codemod of options.codemods ?? []) {
     candidates.push({ kind: 'codemod', name: codemod.name, apply: (dir) => codemod.apply(dir, codemodInput) });
   }
-  return { candidates, skipped };
+  return candidates;
+}
+
+/**
+ * The files named by every diagnostic the recipe's symptoms matched (not only the capped
+ * evidence in `symptoms`), in order, without repeats. A GitHub runner checkout prefix is
+ * removed, as tsc may print absolute paths; `checkEditTarget` still refuses any other
+ * absolute path.
+ */
+function matchedFiles(match: RecipeMatch, diagnostics: readonly PipelineDiagnostic[]): string[] {
+  const files = new Set<string>();
+  for (const index of matchedDiagnostics(match, diagnostics)) {
+    const raw = diagnostics[index]?.file;
+    const file = raw ? repoPath(raw, null) : null;
+    if (file) files.add(file);
+  }
+  return [...files];
 }
 
 /**
@@ -225,8 +248,16 @@ async function tryCandidate(
   const none = { before, after: null, checks: [], diff: null, antiCheat: null };
   const failed = (detail: string): LadderAttempt => ({ ...none, step: { ...base, detail, outcome: 'failed' } });
 
-  const applied = await guard(() => candidate.apply(scratch.dir));
-  if (!applied.ok) return failed(`did not apply: ${applied.error}`);
+  let applied: StepResult<void>;
+  try {
+    applied = await candidate.apply(scratch.dir);
+  } catch (cause) {
+    return failed(`did not apply: ${threw(cause)}`);
+  }
+  if (!applied.ok) {
+    if (candidate.refuses) return { ...none, step: { ...base, detail: applied.error, outcome: 'refused' } };
+    return failed(`did not apply: ${applied.error}`);
+  }
   const diff = await guard(() => scratch.diff());
   if (!diff.ok) return failed(`no diff: ${diff.error}`);
   if (diff.value.trim() === '') return failed('made no changes');
@@ -280,10 +311,12 @@ async function runChecks(
   return { checks, after };
 }
 
+const threw = (cause: unknown): string => `threw: ${cause instanceof Error ? cause.name : typeof cause}`;
+
 async function guard<T>(run: () => Promise<StepResult<T>>): Promise<StepResult<T>> {
   try {
     return await run();
   } catch (cause) {
-    return err(`threw: ${cause instanceof Error ? cause.name : typeof cause}`);
+    return err(threw(cause));
   }
 }
